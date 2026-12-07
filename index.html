@@ -3366,6 +3366,7 @@
         if(list.length&&remaining.length){
           showToast(t('toastAutoSkip'));
           state.handlingFailure=false;
+          state.failedSkip=true;
           playNext('next');
           return;
         }
@@ -3419,6 +3420,7 @@
     async function playTrack(track,context){
       if(!track)return;
       const wasAuto=state.autoNav; state.autoNav=false;
+      state.failedSkip=false;
       if(!wasAuto){ state.failedKeys.delete(trackFailKey(track)); state.nextShuffleIdx=null; }
       state.currentTrack=track;
       state.playContext=context||state.playContext;
@@ -3548,7 +3550,7 @@
       let idx=state.playContext.index ?? -1;
       if(idx<0||idx>=list.length)idx=0;
 
-      if(state.playMode==='single'){
+      if(state.playMode==='single'&&!state.failedSkip){
         dom.audio.currentTime=0;
         dom.audio.play().catch(()=>{});
         return;

@@ -1432,6 +1432,22 @@
     .lyrics-line{ color:rgba(190,205,220,.38); }
     .lyrics-line.active{ -webkit-text-fill-color:#ffffff; color:#ffffff; }
     .cover-wrapper{ border-color:rgba(148,184,220,.16); }
+
+    /* ===== Design v6 (2026-12-07): Immersive ambience — cover-driven atmosphere ===== */
+    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:blur(46px) saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
+    .app{ position:relative; z-index:1; }
+    body.has-ambient .app{ background:rgba(9,12,17,.68); }
+    .cover-stage{ position:relative; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
+    #spec-ring{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none; z-index:2; }
+    .cover-stage .cover-wrapper{ position:relative; z-index:1; }
+    .progress-bar{ background:linear-gradient(90deg, var(--accent), var(--accent-strong)); }
+    header{ animation:riseIn .7s cubic-bezier(.22,.8,.32,1) both; }
+    .panel{ animation:riseIn .7s cubic-bezier(.22,.8,.32,1) both; }
+    .search-panel{ animation-delay:.06s; }
+    .player-panel{ animation-delay:.12s; }
+    .playlist-panel{ animation-delay:.18s; }
+    @keyframes riseIn{ from{ opacity:0; transform:translateY(14px);} to{ opacity:1; transform:none;} }
+    @media (prefers-reduced-motion: reduce){ .amb-layer{ transition:none; } header,.panel{ animation:none; } }
   </style>
 </head>
 <body>
@@ -3838,6 +3854,106 @@
     }
 
     document.addEventListener('DOMContentLoaded',init);
+  })();
+  </script>
+  <script>
+  /* ===== Immersive ambience v6 (2026-12-07): ambient bg + dynamic accent + spectrum ring ===== */
+  (function(){
+    'use strict';
+    var img=document.getElementById('cover-img');
+    var audio=document.getElementById('audio');
+    var wrap=document.querySelector('.cover-wrapper');
+    if(!img||!audio||!wrap) return;
+    var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var ringColor='rgba(143,176,209,';
+
+    /* ambient background layers */
+    var ambA=document.createElement('div'); ambA.className='amb-layer';
+    var ambB=document.createElement('div'); ambB.className='amb-layer';
+    document.body.appendChild(ambA); document.body.appendChild(ambB);
+    var ambFront=ambA, ambBack=ambB, lastUrl='';
+    function setAmbient(url){
+      if(!url||url===lastUrl) return; lastUrl=url;
+      ambBack.style.backgroundImage='url("'+url.replace(/"/g,'%22')+'")';
+      ambBack.style.opacity='1'; ambFront.style.opacity='0';
+      var t=ambFront; ambFront=ambBack; ambBack=t;
+      document.body.classList.add('has-ambient');
+    }
+
+    /* dominant cover color -> accent (guarded: tainted canvas keeps theme) */
+    function extractColor(){
+      try{
+        var c=document.createElement('canvas'); c.width=24; c.height=24;
+        var x=c.getContext('2d'); x.drawImage(img,0,0,24,24);
+        var d=x.getImageData(0,0,24,24).data, r=0,g=0,b=0,n=0,i,R,G,B,mx,mn;
+        for(i=0;i<d.length;i+=4){
+          R=d[i]; G=d[i+1]; B=d[i+2];
+          mx=Math.max(R,G,B); mn=Math.min(R,G,B);
+          if(mx<28||mx>242||(mx-mn)<18) continue;
+          r+=R; g+=G; b+=B; n++;
+        }
+        if(!n) return;
+        r=Math.round(r/n); g=Math.round(g/n); b=Math.round(b/n);
+        var root=document.documentElement.style;
+        root.setProperty('--accent','rgb('+r+','+g+','+b+')');
+        root.setProperty('--accent-strong','rgb('+Math.min(255,r+70)+','+Math.min(255,g+70)+','+Math.min(255,b+70)+')');
+        ringColor='rgba('+r+','+g+','+b+',';
+        wrap.style.boxShadow='0 18px 44px rgba(0,0,0,.6), 0 0 34px rgba('+r+','+g+','+b+',.45)';
+      }catch(e){ /* keep theme accent */ }
+    }
+    img.addEventListener('load',function(){
+      if(img.style.display==='none'||!img.src) return;
+      setAmbient(img.currentSrc||img.src);
+      extractColor();
+    });
+    if(window.MutationObserver){
+      new MutationObserver(function(){
+        if(img.style.display!=='none'&&img.src) setAmbient(img.src);
+      }).observe(img,{attributes:true,attributeFilter:['src']});
+    }
+
+    /* spectrum ring (decorative; animates only around playback) */
+    var stage=document.createElement('div'); stage.className='cover-stage';
+    wrap.parentNode.insertBefore(stage,wrap);
+    stage.appendChild(wrap);
+    var ring=document.createElement('canvas'); ring.id='spec-ring';
+    stage.appendChild(ring);
+    var intensity=0, rafId=null;
+    function sizeRing(){
+      var s=wrap.offsetWidth+64, dpr=window.devicePixelRatio||1;
+      ring.width=s*dpr; ring.height=s*dpr;
+      ring.style.width=s+'px'; ring.style.height=s+'px';
+    }
+    sizeRing(); window.addEventListener('resize',sizeRing);
+    function draw(ts){
+      var dpr=window.devicePixelRatio||1;
+      var ctx=ring.getContext('2d');
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      var s=ring.width/dpr, cx=s/2, cy=s/2, base=wrap.offsetWidth/2+7;
+      ctx.clearRect(0,0,s,s);
+      var playing=!audio.paused&&!audio.ended;
+      intensity+=((playing?1:0)-intensity)*0.045;
+      var t=ts/1000, N=56, i, a, w1, w2, w3, len;
+      ctx.lineWidth=3; ctx.lineCap='round';
+      for(i=0;i<N;i++){
+        a=(i/N)*Math.PI*2;
+        w1=Math.sin(t*1.7+i*0.55)*0.5+0.5;
+        w2=Math.sin(t*2.6-i*0.9)*0.5+0.5;
+        w3=Math.sin(t*0.9+i*0.21)*0.5+0.5;
+        len=(2+w1*9+w2*6+w3*4)*intensity+1.5;
+        ctx.strokeStyle=ringColor+(0.16+0.5*intensity*(0.4+0.6*w1))+')';
+        ctx.beginPath();
+        ctx.moveTo(cx+Math.cos(a)*base, cy+Math.sin(a)*base);
+        ctx.lineTo(cx+Math.cos(a)*(base+len), cy+Math.sin(a)*(base+len));
+        ctx.stroke();
+      }
+      if(playing||intensity>0.02){ rafId=requestAnimationFrame(draw); }
+      else { rafId=null; ctx.clearRect(0,0,s,s); }
+    }
+    function kick(){ if(!rafId&&!reduced) rafId=requestAnimationFrame(draw); }
+    audio.addEventListener('play',kick);
+    audio.addEventListener('pause',kick);
+    audio.addEventListener('ended',kick);
   })();
   </script>
 </body>

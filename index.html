@@ -1965,6 +1965,12 @@
   #load-more-btn{ white-space:nowrap; }
   .limit-label{ white-space:nowrap; }
   .cover-placeholder{ padding:0 12px; text-align:center; }
+
+  /* ===== v47: playlist tabs width cap removal (old template rule max-width:52vw) ===== */
+  .playlist-panel .playlist-tabs{ max-width:none; }
+  @media (max-width:860px){
+    .playlist-panel .playlist-tabs{ max-width:none; width:100%; }
+  }
   </style>
 </head>
 <body>

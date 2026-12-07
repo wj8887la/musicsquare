@@ -3887,11 +3887,16 @@
     }
 
     function setupRipple(){
-      document.addEventListener('pointerdown',e=>{
-        const target=e.target.closest('.ripple-target, .btn, .track-item, .search-mini-item');
-        if(!target)return;
+      // v21 (2026-12-07): distinguish tap from scroll-drag.
+      // A press only earns a ripple if the finger stays within 10px:
+      // quick taps spawn on release, holds spawn after 130ms, scrolls never spawn.
+      const pending=new Map();
+      function spawnRipple(rec){
+        rec.spawned=true;
+        const target=rec.target;
+        if(!target.isConnected)return;
         const rect=target.getBoundingClientRect();
-        const x=e.clientX-rect.left, y=e.clientY-rect.top;
+        const x=rec.x-rect.left, y=rec.y-rect.top;
         const max=Math.max(rect.width,rect.height);
 
         const outer=document.createElement('span');
@@ -3908,7 +3913,31 @@
         target.appendChild(inner);
         setTimeout(()=>outer.remove(),800);
         setTimeout(()=>inner.remove(),800);
+      }
+      document.addEventListener('pointerdown',e=>{
+        const target=e.target.closest('.ripple-target, .btn, .track-item, .search-mini-item');
+        if(!target)return;
+        const rec={target:target,x:e.clientX,y:e.clientY,spawned:false,timer:null};
+        rec.timer=setTimeout(()=>spawnRipple(rec),130);
+        pending.set(e.pointerId,rec);
       });
+      document.addEventListener('pointermove',e=>{
+        const rec=pending.get(e.pointerId);
+        if(!rec||rec.spawned)return;
+        if(Math.abs(e.clientX-rec.x)>10||Math.abs(e.clientY-rec.y)>10){
+          clearTimeout(rec.timer);
+          pending.delete(e.pointerId);
+        }
+      },{passive:true});
+      function endPointer(e,cancelled){
+        const rec=pending.get(e.pointerId);
+        if(!rec)return;
+        clearTimeout(rec.timer);
+        pending.delete(e.pointerId);
+        if(!cancelled&&!rec.spawned) spawnRipple(rec);
+      }
+      document.addEventListener('pointerup',e=>endPointer(e,false));
+      document.addEventListener('pointercancel',e=>endPointer(e,true));
     }
 
     // ===================== DOM / 事件绑定 =====================

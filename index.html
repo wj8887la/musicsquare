@@ -1688,6 +1688,15 @@
     .control-row{ justify-content:center; }
     .utility-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
     @media (max-width:860px){ .utility-row{ justify-content:center; } }
+
+    /* ===== Layout v15 (2026-12-07): mode button joins the fav/download row, centred + slightly larger ===== */
+    .utility-row{ justify-content:center; gap:16px; position:relative; }
+    #mode-cycle-btn{ width:46px; height:46px; }
+    #mode-cycle-btn svg{ width:24px; height:24px; }
+    #mode-cycle-btn .mode-one{ font-size:10px; }
+    @media (min-width:861px){
+      .utility-row .control-secondary{ position:absolute; right:0; }
+    }
   </style>
 </head>
 <body>
@@ -4285,23 +4294,20 @@
   })();
   </script>
   <script>
-  /* ===== Layout v14 (2026-12-07): one cycling mode button (top), fav/download moved down, transport alone ===== */
+  /* ===== Layout v15 (2026-12-07): mode button in the utility row (fav | mode | download), transport alone ===== */
   (function(){
-    var actions=document.querySelector('.player-actions');
     var btnRow=document.querySelector('.player-btn-row');
-    var status=document.getElementById('player-status');
     var controls=document.querySelector('.player-controls');
     var controlRow=document.querySelector('.control-row');
     var vol=document.querySelector('.control-secondary');
-    if(!actions||!btnRow||!controls||!controlRow) return;
+    var fav=document.getElementById('fav-btn');
+    var dl=btnRow?btnRow.querySelectorAll('button')[1]:null;
+    if(!btnRow||!controls||!controlRow||!fav) return;
 
-    /* merged mode button, placed where fav/download used to be */
     var cycle=document.createElement('button');
     cycle.id='mode-cycle-btn';
     cycle.className='ripple-target';
     cycle.title='播放模式';
-    if(status&&status.parentNode===actions) actions.insertBefore(cycle, status);
-    else actions.insertBefore(cycle, actions.firstChild);
 
     function syncModeIcon(){
       var active=document.querySelector('.playmode-btn.active');
@@ -4321,14 +4327,16 @@
         new MutationObserver(syncModeIcon).observe(b,{attributes:true,attributeFilter:['class']});
       });
     }
-    syncModeIcon();
 
-    /* utility row under the transport row: fav/download (left) + volume (right) */
     var util=document.createElement('div');
     util.className='utility-row';
     controlRow.parentNode.insertBefore(util, controlRow.nextSibling);
-    util.appendChild(btnRow);
+    util.appendChild(fav);
+    util.appendChild(cycle);
+    if(dl) util.appendChild(dl);
     if(vol) util.appendChild(vol);
+    if(btnRow.parentNode) btnRow.parentNode.removeChild(btnRow);
+    syncModeIcon();
   })();
   </script>
 </body>

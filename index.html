@@ -1888,6 +1888,10 @@
   @media (max-width:860px){
     .source-chip{ min-height:44px; }
   }
+
+  /* ===== v41: play-next queue ===== */
+  .next-hint{ display:none; font-size:11.5px; color:var(--accent,#f5c84c); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .next-hint:not(:empty){ display:block; }
   </style>
 </head>
 <body>
@@ -2003,6 +2007,7 @@
               <div class="track-text">
                 <div id="track-title" class="track-title">暂未选择歌曲</div>
                 <div id="track-artist" class="track-artist"></div>
+                <div id="next-hint" class="next-hint"></div>
                 <div class="track-tags">
                   <span id="track-source-pill" class="source-pill" style="display:none;"></span>
                   <span id="track-quality-pill" class="lossless-pill" style="display:none;">LOSSLESS</span>
@@ -3699,7 +3704,38 @@
       playTrack(list[index],state.playContext);
     }
 
+    // v41 play-next queue: tracks queued from a row's next button play right
+    // after the current track; the interrupted list context is then restored.
+    function updateNextHint(){
+      const el=document.getElementById('next-hint'); if(!el)return;
+      const q=Array.isArray(state.nextQueue)?state.nextQueue:[];
+      el.textContent=q.length?((state.language==='en'?'Next up: ':'下一曲：')+(q[0].title||'')+(q.length>1?(' +'+(q.length-1)):'')):'';
+    }
+    function queueNextTrack(track){
+      if(!track)return;
+      if(!Array.isArray(state.nextQueue))state.nextQueue=[];
+      if(state.currentTrack&&state.currentTrack.uid===track.uid){ showToast(state.language==='en'?'That is playing now':'这首正在播放'); return; }
+      if(state.nextQueue.some(x=>x.uid===track.uid)){ showToast(state.language==='en'?'Already queued next':'已加入下一曲队列'); return; }
+      state.nextQueue.push(track);
+      try{ const pr=ensureTrackDetails(track); if(pr&&pr.catch)pr.catch(()=>{}); }catch(e){}
+      showToast((state.language==='en'?'Play next: ':'下一曲播放：')+(track.title||''));
+      updateNextHint();
+    }
+
     function playNext(direction){
+      if(direction!=='prev'&&state.nextQueue&&state.nextQueue.length){
+        if(!state.returnContext)state.returnContext={...state.playContext};
+        const qt=state.nextQueue.shift();
+        state.playContext={type:'queue',index:-1,playlistId:null};
+        state.autoNav=true;
+        playTrack(qt,state.playContext);
+        updateNextHint();
+        return;
+      }
+      if(state.playContext&&state.playContext.type==='queue'){
+        if(state.returnContext){ state.playContext=state.returnContext; state.returnContext=null; }
+        else state.playContext={type:'results',index:-1,playlistId:null};
+      }
       const list=getActiveList(); if(!list.length)return;
       let idx=state.playContext.index ?? -1;
       if(idx<0||idx>=list.length)idx=0;
@@ -3878,6 +3914,7 @@
       document.querySelectorAll('#playlist-list .row-play-btn').forEach(btn=>{
         btn.innerHTML=(curUid&&btn.dataset.uid===curUid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
       });
+      updateNextHint();
     }
 
     function renderPlaylistList(){
@@ -3940,6 +3977,11 @@
         const fBtn=document.createElement('button');
         fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.innerHTML=ICON_HEART;
         if(isFavorite(track)) fBtn.classList.add('btn-fav-active');
+        const nBtn=document.createElement('button');
+        nBtn.className='btn btn-secondary btn-icon ripple-target row-next-btn';
+        nBtn.title=state.language==='en'?'Play next':'下一曲播放';
+        nBtn.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 5.8v12.4L17 12z" fill="currentColor"/><path d="M18.6 5.4v13.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+        nBtn.addEventListener('click',ev=>{ ev.stopPropagation(); queueNextTrack(track); });
         const removeBtn=document.createElement('button');
         removeBtn.className='btn btn-ghost btn-icon ripple-target';
         removeBtn.textContent='×';
@@ -3976,6 +4018,7 @@
           removeTrackFromCurrentPlaylist(track.uid);
         });
         act.appendChild(pBtn);
+        act.appendChild(nBtn);
         act.appendChild(fBtn);
         if(activeTab==='playlists') act.appendChild(removeBtn);
         item.appendChild(index);item.appendChild(meta);item.appendChild(act);

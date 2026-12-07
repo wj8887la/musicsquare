@@ -2712,6 +2712,36 @@
       return added;
     }
 
+    // 歌词搜索（v35）：只记得歌词时用。网易云歌词全文检索（type 1006）经
+    // mv-relay 的 weapi 通道，结果并入搜索结果（按 songid 去重）。
+    async function searchLyrics(kw){
+      try{
+        const res=await fetch('https://mv.samoye.bond/lrc/search',{
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({q:kw})
+        });
+        const json=await res.json();
+        if(!json||json.code!==200||!Array.isArray(json.list))return 0;
+        let added=0;
+        json.list.forEach((it,idx)=>{
+          if(!it.id)return;
+          const uid=`netease-${it.id}`;
+          if(state.trackMap.has(uid))return;
+          const track={
+            uid, source:'netease', displayIndex:idx+1, keyword:kw,
+            songid:String(it.id),
+            title:it.name||'', artist:it.artist||'', album:'',
+            cover:it.cover||null, audioUrl:null, lrc:null, lrcUrl:null,
+            detailsLoaded:false, quality:null, qualityLabel:null
+          };
+          state.trackMap.set(uid,track);
+          state.searchResults.push(track);
+          added++;
+        });
+        return added;
+      }catch(e){ console.error('lyric search',e); return 0; }
+    }
+
     // QQ 搜索：使用 tang 的 QQ 音乐搜索 API（只拿列表，不拿 url）
     async function searchQQ(kw, limit) {
     // 新接口：返回直接是数组（或有些情况下可能包一层 data，下面做了兼容）
@@ -2919,8 +2949,11 @@
         if(s==='kuwo')tasks.push(searchKuwo(kw,limit));
         if(s==='joox')tasks.push(searchJoox(kw,limit));
       }
+      const lrcPromise=(reset&&enabled.includes('netease')&&kw.trim().length>=2)
+        ? searchLyrics(kw).catch(()=>0) : Promise.resolve(0);
       let added=0;
-      const settled=await Promise.allSettled(tasks);
+      const [settled, lrcAdded]=await Promise.all([Promise.allSettled(tasks), lrcPromise]);
+      added+=(lrcAdded||0);
       const failedNames=[];
       settled.forEach((r,i)=>{
         if(r.status==='fulfilled')added+=(r.value||0);

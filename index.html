@@ -1796,6 +1796,10 @@
     /* ===== Draggable progress v25 (2026-12-07): pointer-drag seek, taller invisible hit area ===== */
     .progress-bar-wrapper{ touch-action:none; cursor:pointer; }
     .progress-bar-wrapper::after{ content:''; position:absolute; left:0; right:0; top:-9px; bottom:-9px; }
+    /* lyric share card picking (v26) */
+    body.lyric-selecting .lyrics-line{ cursor:pointer; }
+    .lyrics-line.picked{ color:#ffd76a !important; font-weight:700; }
+    .lyrics-line.picked::before{ content:'✓ '; }
   </style>
 </head>
 <body>
@@ -4808,6 +4812,183 @@
       var mvPill=actions.querySelector('.mv-pill');
       if(mvPill) actions.insertBefore(btn, mvPill); else actions.insertBefore(btn, actions.firstChild);
     }
+
+    /* ---- borrowed from myMusic (v26): sleep timer + lyric share card ---- */
+    (function(){
+      var actionsEl=document.querySelector('.player-actions');
+      function mkPill(id, svg, label){
+        var b=document.createElement('button');
+        b.className='mv-pill ripple-target'; b.id=id;
+        b.innerHTML=svg+'<span>'+label+'</span>';
+        return b;
+      }
+      var CLOCK='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 5h-2v6.4l5.2 3.1 1-1.7-4.2-2.5V7z"/></svg>';
+      var CARD='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 3.5A2.5 2.5 0 1 1 9.5 9 2.5 2.5 0 0 1 12 6.5zM5 18l4.5-5 2.5 3 3.5-4L21 18H5z"/></svg>';
+
+      /* sleep timer: minutes (with fade-out) or stop after current track */
+      var sleepBtn=mkPill('sleep-pill', CLOCK, '定时');
+      var sleepMode=null, sleepEndAt=0, sleepBaseVol=null, sleepTick=null;
+      function paintSleep(){
+        var label='定时';
+        if(sleepMode==='mins'){ var left=Math.max(0,Math.round((sleepEndAt-Date.now())/1000)); label='定时 '+Math.floor(left/60)+':'+('0'+(left%60)).slice(-2); }
+        else if(sleepMode==='track'){ label='定时·本曲后'; }
+        sleepBtn.querySelector('span').textContent=label;
+      }
+      function stopSleep(restore){
+        if(sleepTick){ clearInterval(sleepTick); sleepTick=null; }
+        sleepMode=null;
+        if(restore&&sleepBaseVol!=null){ try{ dom.audio.volume=sleepBaseVol; if(dom.volumeSlider) dom.volumeSlider.value=sleepBaseVol; }catch(e){} }
+        sleepBaseVol=null; paintSleep();
+      }
+      function sleepTickFn(){
+        if(sleepMode==='mins'){
+          var left=sleepEndAt-Date.now();
+          if(left<=0){ dom.audio.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
+          if(left<=20000&&sleepBaseVol!=null){ try{ dom.audio.volume=Math.max(0, sleepBaseVol*(left/20000)); }catch(e){} }
+          paintSleep();
+        }else if(sleepMode==='track'){
+          var a=dom.audio;
+          if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
+        }
+      }
+      sleepBtn.addEventListener('click', function(){
+        if(sleepMode){ stopSleep(true); toast('定时关闭已取消'); return; }
+        var v=prompt('定时关闭：输入分钟数（如 30），到点自动停；\n输入 0 = 播完当前这首就停：');
+        if(v===null) return;
+        v=v.trim();
+        if(v==='0'){
+          sleepMode='track'; sleepBaseVol=null;
+          if(sleepTick) clearInterval(sleepTick);
+          sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('已设：播完当前歌曲停止');
+        }else{
+          var min=parseInt(v,10);
+          if(!min||min<1){ toast('没看懂，请输入分钟数'); return; }
+          sleepMode='mins'; sleepBaseVol=dom.audio.volume; sleepEndAt=Date.now()+min*60000;
+          if(sleepTick) clearInterval(sleepTick);
+          sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('定时关闭：'+min+' 分钟后停止，最后 20 秒慢慢变小声');
+        }
+      });
+      if(actionsEl) actionsEl.appendChild(sleepBtn);
+
+      /* lyric share card: pick lines, render a canvas card */
+      var cardBtn=mkPill('lyric-card-pill', CARD, '歌词卡');
+      var selecting=false;
+      var bar=document.createElement('div');
+      bar.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(100px);z-index:9999;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:999px;background:rgba(14,18,32,.85);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(14px);color:#eef2ff;font-size:13.5px;transition:transform .25s ease;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+      bar.innerHTML='<span id="lyric-pick-count">已选 0 句</span>'
+        +'<button id="lyric-pick-go" style="border:none;border-radius:999px;padding:7px 14px;background:#5f83a6;color:#fff;font-weight:700;cursor:pointer">生成卡片</button>'
+        +'<button id="lyric-pick-cancel" style="border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:7px 14px;background:transparent;color:#eef2ff;cursor:pointer">取消</button>';
+      document.body.appendChild(bar);
+      var lyricsInner=document.getElementById('lyrics-inner');
+      function pickedLines(){ return Array.prototype.slice.call(lyricsInner.querySelectorAll('.lyrics-line.picked')); }
+      function updCount(){ var c=document.getElementById('lyric-pick-count'); if(c) c.textContent='已选 '+pickedLines().length+' 句'; }
+      function setSelecting(on){
+        selecting=on;
+        document.body.classList.toggle('lyric-selecting', on);
+        if(!on){ lyricsInner.querySelectorAll('.lyrics-line.picked').forEach(function(el){ el.classList.remove('picked'); }); }
+        bar.style.transform='translateX(-50%) '+(on?'translateY(0)':'translateY(100px)');
+        updCount();
+      }
+      cardBtn.addEventListener('click', function(){
+        if(selecting){ setSelecting(false); return; }
+        if(!lyricsInner.querySelector('.lyrics-line')){ toast('当前歌曲没有歌词'); return; }
+        setSelecting(true);
+        toast('点选你想放进卡片的歌词句，再点「生成卡片」');
+      });
+      if(actionsEl) actionsEl.appendChild(cardBtn);
+      lyricsInner.addEventListener('click', function(e){
+        if(!selecting) return;
+        var line=e.target&&e.target.closest?e.target.closest('.lyrics-line'):null;
+        if(!line) return;
+        e.stopPropagation(); e.preventDefault();
+        line.classList.toggle('picked'); updCount();
+      }, true);
+      document.getElementById('lyric-pick-cancel').addEventListener('click', function(){ setSelecting(false); });
+      document.getElementById('lyric-pick-go').addEventListener('click', function(){
+        var lines=pickedLines().map(function(el){ return el.textContent.trim(); }).filter(Boolean);
+        if(!lines.length){ toast('先点选至少一句歌词'); return; }
+        setSelecting(false);
+        drawCard(lines);
+      });
+      function wrapLines(ctx, text, maxW){
+        var out=[], cur='';
+        for(var i=0;i<text.length;i++){
+          var t=cur+text[i];
+          if(cur&&ctx.measureText(t).width>maxW){ out.push(cur); cur=text[i]; } else cur=t;
+        }
+        if(cur) out.push(cur);
+        return out.length?out:[''];
+      }
+      function drawCard(lines){
+        var c=curTrack();
+        var W=1080, H=1350;
+        var cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+        var ctx=cv.getContext('2d');
+        var accent=(getComputedStyle(document.documentElement).getPropertyValue('--accent')||'').trim()||'#5f83a6';
+        var g=ctx.createLinearGradient(0,0,0,H);
+        g.addColorStop(0,'#151b31'); g.addColorStop(.55,'#0d1120'); g.addColorStop(1,'#090c16');
+        ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+        ctx.save(); ctx.globalAlpha=.15; ctx.fillStyle=accent;
+        ctx.beginPath(); ctx.arc(W*.84,170,330,0,7); ctx.fill(); ctx.restore();
+        function finish(){
+          ctx.fillStyle='rgba(238,242,255,.55)';
+          ctx.font='30px sans-serif'; ctx.textAlign='center';
+          ctx.fillText('萨摩耶音乐站 · Samoye Music', W/2, H-54);
+          if(cv.toBlob){
+            cv.toBlob(function(blob){
+              if(!blob){ toast('生成失败，再试一次'); return; }
+              var file=null;
+              try{ file=new File([blob], 'lyric-card.png', {type:'image/png'}); }catch(e){}
+              if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+                navigator.share({files:[file]}).catch(function(){});
+              }else{
+                var a=document.createElement('a');
+                a.href=URL.createObjectURL(blob); a.download='lyric-card.png'; a.click();
+                setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+              }
+            }, 'image/png');
+          }
+        }
+        function drawText(){
+          ctx.textAlign='center';
+          var titleLines=wrapLines(ctx, c.t||'未知歌曲', W-170);
+          ctx.fillStyle='#eef2ff'; ctx.font='700 54px sans-serif';
+          titleLines.slice(0,2).forEach(function(ln,i){ ctx.fillText(ln, W/2, 668+i*66); });
+          var artistY=668+titleLines.slice(0,2).length*66+16;
+          ctx.fillStyle='rgba(238,242,255,.65)'; ctx.font='36px sans-serif';
+          ctx.fillText(c.a||'', W/2, artistY);
+          var y=Math.max(940, artistY+110);
+          ctx.font='45px sans-serif';
+          lines.forEach(function(raw){
+            wrapLines(ctx, raw, W-190).forEach(function(ln){
+              if(y>H-130) return;
+              ctx.fillStyle='#f5f7ff';
+              ctx.fillText(ln, W/2, y); y+=64;
+            });
+            y+=16;
+          });
+          finish();
+        }
+        var src=(dom.coverImg&&dom.coverImg.src)||'';
+        if(!src){ drawText(); return; }
+        var img=new Image();
+        img.crossOrigin='anonymous';
+        img.onload=function(){
+          var size=380, x=(W-size)/2, y0=120, r=36;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(x+r,y0);
+          ctx.arcTo(x+size,y0,x+size,y0+size,r); ctx.arcTo(x+size,y0+size,x,y0+size,r);
+          ctx.arcTo(x,y0+size,x,y0,r); ctx.arcTo(x,y0,x+size,y0,r);
+          ctx.closePath(); ctx.clip();
+          ctx.drawImage(img,x,y0,size,size);
+          ctx.restore();
+          drawText();
+        };
+        img.onerror=function(){ drawText(); };
+        img.src=src;
+      }
+    })();
   })();
   </script>
 </body>

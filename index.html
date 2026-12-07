@@ -1626,6 +1626,21 @@
       .control-row{ flex-direction:row; flex-wrap:wrap; justify-content:center; }
       .playmode-row{ justify-content:center; }
     }
+
+    /* ===== Icons v10 (2026-12-07): unified line-icon set, no emoji tiles ===== */
+    .btn-icon svg{ width:18px; height:18px; display:block; }
+    .control-main .btn-icon svg{ width:20px; height:20px; }
+    .control-main .play-btn svg{ width:27px; height:27px; }
+    .playmode-btn svg{ width:19px; height:19px; display:block; }
+    .playmode-btn{ position:relative; }
+    .mode-one{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:9px; font-weight:800; line-height:1; pointer-events:none; }
+    .search-mini-item .btn-icon svg, .track-actions .btn-icon svg{ width:13px; height:13px; }
+    .btn-fav-active{
+      background:linear-gradient(150deg, rgba(255,255,255,.14), rgba(255,255,255,.05));
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px rgba(0,0,0,.25);
+      color:#ff5470;
+    }
+    .btn-fav-active svg path{ fill:#ff5470; stroke:#ff5470; }
   </style>
 </head>
 <body>
@@ -1748,8 +1763,8 @@
               </div>
               <div class="player-actions">
                 <div class="player-btn-row">
-                  <button id="fav-btn" class="btn btn-secondary btn-icon ripple-target" title="收藏 (F)">❤</button>
-                  <button id="download-btn" class="btn btn-secondary btn-icon ripple-target" title="下载">⬇</button>
+                  <button id="fav-btn" class="btn btn-secondary btn-icon ripple-target" title="收藏 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4.9 4.4 2.4C13 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+                  <button id="download-btn" class="btn btn-secondary btn-icon ripple-target" title="下载"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.2m0 0 4.1-4.1M12 14.2 7.9 10.1"/><path d="M4.8 15.6v2.6a1.8 1.8 0 0 0 1.8 1.8h10.8a1.8 1.8 0 0 0 1.8-1.8v-2.6"/></svg></button>
                 </div>
                 <div id="player-status" class="status-pill" data-i18n="playerStatusIdle">空闲</div>
               </div>
@@ -1767,12 +1782,12 @@
               </div>
               <div class="control-row">
                 <div class="control-main">
-                  <button id="prev-btn" class="btn btn-secondary btn-icon ripple-target" title="上一首 (P)">⏮</button>
-                  <button id="play-btn" class="btn play-btn ripple-target" title="播放/暂停 (Space)">▶</button>
-                  <button id="next-btn" class="btn btn-secondary btn-icon ripple-target" title="下一首 (N)">⏭</button>
+                  <button id="prev-btn" class="btn btn-secondary btn-icon ripple-target" title="上一首 (P)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6V6zm12 0-8.5 6L18 18V6z"/></svg></button>
+                  <button id="play-btn" class="btn play-btn ripple-target" title="播放/暂停 (Space)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                  <button id="next-btn" class="btn btn-secondary btn-icon ripple-target" title="下一首 (N)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2V6z"/></svg></button>
                 </div>
                 <div class="control-secondary">
-                  <span>🔊</span>
+                  <span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="width:18px;height:18px;vertical-align:middle"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1c2.9.9 4.7 3.6 4.7 6.7s-1.8 5.8-4.7 6.7v2.1a9 9 0 0 0 0-17.6z"/></svg></span>
                   <input id="volume-slider" class="volume-slider" type="range" min="0" max="1" step="0.01" value="0.8" />
                 </div>
               </div>
@@ -1819,9 +1834,9 @@
             <div class="playlist-top-row">
               <span id="playlist-info" class="playlist-info"></span>
               <div class="playmode-row">
-                <button class="playmode-btn active ripple-target" data-mode="list" title="列表循环">🔁</button>
-                <button class="playmode-btn ripple-target" data-mode="single" title="单曲循环">🔂</button>
-                <button class="playmode-btn ripple-target" data-mode="shuffle" title="随机播放">🔀</button>
+                <button class="playmode-btn active ripple-target" data-mode="list" title="列表循环"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
+                <button class="playmode-btn ripple-target" data-mode="single" title="单曲循环"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="mode-one">1</span></button>
+                <button class="playmode-btn ripple-target" data-mode="shuffle" title="随机播放"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
               </div>
             </div>
             <div id="playlist-select-row" class="playlist-select-row" style="display:none;">
@@ -2130,6 +2145,9 @@
     const LIBRARY_STORAGE_KEY = 'pikachu-music-library-v1';
 
     const dom = {};
+    const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    const ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+    const ICON_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4.9 4.4 2.4C13 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     let audioLevel = 0;
 
     function $(id){return document.getElementById(id);}
@@ -3168,7 +3186,7 @@
       state.handlingFailure=true;
       state.failedKeys.add(trackFailKey(track));
       state.isPlaying=false;
-      dom.playBtn.textContent='▶';
+      dom.playBtn.innerHTML=ICON_PLAY;
       try{
         const alt=await findAlternateTrack(track);
         if(alt){
@@ -3292,7 +3310,7 @@
         dom.audio.src=track.audioUrl;
         await dom.audio.play();
         state.isPlaying=true;
-        dom.playBtn.textContent='⏸';
+        dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
         updateMediaSession(track);
         savePrefs();
@@ -3565,9 +3583,9 @@
         const act=document.createElement('div');
         act.className='track-actions';
         const pBtn=document.createElement('button');
-        pBtn.className='btn btn-secondary btn-icon ripple-target'; pBtn.textContent='▶';
+        pBtn.className='btn btn-secondary btn-icon ripple-target'; pBtn.innerHTML=ICON_PLAY;
         const fBtn=document.createElement('button');
-        fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.textContent='❤';
+        fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.innerHTML=ICON_HEART;
         if(isFavorite(track)) fBtn.classList.add('btn-fav-active');
         const removeBtn=document.createElement('button');
         removeBtn.className='btn btn-ghost btn-icon ripple-target';
@@ -3932,13 +3950,13 @@
       dom.audio.addEventListener('play',()=>{
         dom.coverImg.classList.add('is-spinning');
         state.isPlaying=true;
-        dom.playBtn.textContent='⏸';
+        dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
       });
       dom.audio.addEventListener('pause',()=>{
         dom.coverImg.classList.remove('is-spinning');
         state.isPlaying=false;
-        dom.playBtn.textContent='▶';
+        dom.playBtn.innerHTML=ICON_PLAY;
         dom.playerStatus.textContent=t('playerStatusPaused');
         audioLevel = 0;
       });

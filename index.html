@@ -1644,6 +1644,27 @@
 
     /* ===== Lyrics v11 (2026-12-07): remove half-covering drifting glow patch ===== */
     .lyrics-container::before, .lyrics-container::after{ display:none !important; }
+
+    /* ===== Controls v12 (2026-12-07): bare glyphs, no bubble buttons (Apple Music style) ===== */
+    .control-main .btn-icon, .control-main .play-btn, .playmode-btn, .player-btn-row .btn-icon{
+      background:transparent; border:none; box-shadow:none;
+      -webkit-backdrop-filter:none; backdrop-filter:none;
+      color:#ffffff; border-radius:50%;
+      transition:transform .12s ease, opacity .12s ease, color .18s ease;
+    }
+    .control-main .btn-icon:active, .control-main .play-btn:active, .playmode-btn:active, .player-btn-row .btn-icon:active{
+      transform:scale(.88); opacity:.65;
+    }
+    .control-main .play-btn{ width:64px; height:64px; }
+    .control-main .play-btn svg{ width:36px; height:36px; }
+    .control-main .btn-icon{ width:48px; height:48px; }
+    .control-main .btn-icon svg{ width:27px; height:27px; }
+    .playmode-btn{ width:40px; height:40px; color:rgba(255,255,255,.42); }
+    .playmode-btn svg{ width:21px; height:21px; }
+    .playmode-btn.active{ background:transparent; border:none; box-shadow:none; color:#ffffff; }
+    .player-btn-row .btn-icon{ width:40px; height:40px; color:rgba(255,255,255,.85); }
+    .player-btn-row .btn-icon svg{ width:21px; height:21px; }
+    #fav-btn.btn-fav-active{ background:transparent; box-shadow:none; color:#ff5470; }
   </style>
 </head>
 <body>
@@ -1786,7 +1807,7 @@
               <div class="control-row">
                 <div class="control-main">
                   <button id="prev-btn" class="btn btn-secondary btn-icon ripple-target" title="上一首 (P)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6h2v12H6V6zm12 0-8.5 6L18 18V6z"/></svg></button>
-                  <button id="play-btn" class="btn play-btn ripple-target" title="播放/暂停 (Space)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                  <button id="play-btn" class="btn play-btn ripple-target" title="播放/暂停 (Space)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.5 5v14l11-7z"/></svg></button>
                   <button id="next-btn" class="btn btn-secondary btn-icon ripple-target" title="下一首 (N)"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2V6z"/></svg></button>
                 </div>
                 <div class="control-secondary">
@@ -2148,7 +2169,7 @@
     const LIBRARY_STORAGE_KEY = 'pikachu-music-library-v1';
 
     const dom = {};
-    const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+    const ICON_PLAY='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.5 5v14l11-7z"/></svg>';
     const ICON_PAUSE='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
     const ICON_HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4.9 4.4 2.4C13 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
     let audioLevel = 0;

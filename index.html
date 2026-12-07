@@ -1793,6 +1793,9 @@
       border:2px solid rgba(255,255,255,.85);
       box-shadow:0 0 0 3px rgba(10,132,255,.35), 0 2px 8px rgba(0,0,0,.45);
     }
+    /* ===== Draggable progress v25 (2026-12-07): pointer-drag seek, taller invisible hit area ===== */
+    .progress-bar-wrapper{ touch-action:none; cursor:pointer; }
+    .progress-bar-wrapper::after{ content:''; position:absolute; left:0; right:0; top:-9px; bottom:-9px; }
   </style>
 </head>
 <body>
@@ -4114,16 +4117,19 @@
         savePrefs();
       });
 
+      let seeking=false, seekRatio=0;
       dom.audio.addEventListener('timeupdate',()=>{
         const cur=dom.audio.currentTime||0, dur=dom.audio.duration||0;
-        dom.currentTime.textContent=formatTime(cur);
-        dom.totalTime.textContent=formatTime(dur||0);
-        if(dur>0){
-          const r=cur/dur;
-          dom.progressBar.style.transform='scaleX('+r+')';
-          const w=dom.progressWrapper.clientWidth;
-          dom.progressHandle.style.left=(w*r)+'px';
+        if(!seeking){
+          dom.currentTime.textContent=formatTime(cur);
+          if(dur>0){
+            const r=cur/dur;
+            dom.progressBar.style.transform='scaleX('+r+')';
+            const w=dom.progressWrapper.clientWidth;
+            dom.progressHandle.style.left=(w*r)+'px';
+          }
         }
+        dom.totalTime.textContent=formatTime(dur||0);
         const intensity = Math.abs(Math.sin(cur * 2.3));
         audioLevel = 0.3 + 0.7 * intensity * (dom.audio.volume || 1);
         updateLyricsHighlight(cur);
@@ -4171,12 +4177,38 @@
         }catch(e){}
       }
 
-      dom.progressWrapper.addEventListener('click',e=>{
+      const seekRatioFromEvent=e=>{
         const rect=dom.progressWrapper.getBoundingClientRect();
-        const r=(e.clientX-rect.left)/rect.width;
+        return Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+      };
+      const paintSeekPreview=()=>{
         const dur=dom.audio.duration||0;
-        dom.audio.currentTime=Math.max(0,Math.min(dur,dur*r));
+        dom.progressBar.style.transform='scaleX('+seekRatio+')';
+        dom.progressHandle.style.left=(dom.progressWrapper.clientWidth*seekRatio)+'px';
+        dom.currentTime.textContent=formatTime(dur*seekRatio);
+      };
+      dom.progressWrapper.addEventListener('pointerdown',e=>{
+        const dur=dom.audio.duration||0;
+        if(!dur) return;
+        seeking=true;
+        seekRatio=seekRatioFromEvent(e);
+        try{ dom.progressWrapper.setPointerCapture(e.pointerId); }catch(err){}
+        paintSeekPreview();
+        e.preventDefault();
       });
+      dom.progressWrapper.addEventListener('pointermove',e=>{
+        if(!seeking) return;
+        seekRatio=seekRatioFromEvent(e);
+        paintSeekPreview();
+      });
+      const endSeek=()=>{
+        if(!seeking) return;
+        seeking=false;
+        const dur=dom.audio.duration||0;
+        if(dur) dom.audio.currentTime=dur*seekRatio;
+      };
+      dom.progressWrapper.addEventListener('pointerup',endSeek);
+      dom.progressWrapper.addEventListener('pointercancel',endSeek);
 
       document.querySelectorAll('.playlist-tab').forEach(tab=>{
         tab.addEventListener('click',()=>{

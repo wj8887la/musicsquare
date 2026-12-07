@@ -17,10 +17,6 @@
   <meta name="apple-mobile-web-app-title" content="萨摩耶音乐">
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <!-- 圆润可爱字体 -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600&family=Nunito:wght@400;600&display=swap" rel="stylesheet">
   <style>
     :root {
       --bg-dark: #02030a;
@@ -1997,6 +1993,19 @@
     #playlist-list .track-meta-sub{ flex-direction:column; align-items:flex-start; gap:1px; }
     #playlist-list .track-meta-sub > span:last-child{ flex:none; white-space:nowrap; }
   }
+
+  /* ===== v50: type crispness (no rounded webfont, brighter sub-text, firmer weights) ===== */
+  body{ -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
+  :root{ --text-sub:#aeb9cf; }
+  .title-text h1, .title-text p, .lyrics-empty{
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  .title-text h1{ text-shadow:none; }
+  .track-meta-title{ font-weight:600; }
+  .track-artist{ font-weight:500; }
+  .panel-title{ font-weight:600; }
+  .playlist-info{ font-weight:500; }
+  .progress-time{ font-weight:500; }
   </style>
 </head>
 <body>

@@ -4554,5 +4554,90 @@
     });
   })();
   </script>
+  <script>
+  /* ===== Sync+Stats v19 (2026-12-07): cloud-sync library via status.samoye.bond + usage beacons ===== */
+  (function(){
+    var BASE='https://status.samoye.bond';
+    var SKEY='8340b742d6f496df';
+    var LIB_KEY='pikachu-music-library-v1', PREF_KEY='pikachu-music-prefs-v1', META='samoye-sync-meta-v1';
+    function sendEvent(type,title,artist){
+      try{
+        fetch(BASE+'/event',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+          body:JSON.stringify({type:type,title:title||'',artist:artist||''})}).catch(function(){});
+      }catch(e){}
+    }
+    function curTrack(){
+      var t=((document.getElementById('track-title')||{}).textContent||'').trim();
+      var a=(((document.getElementById('track-artist')||{}).textContent||'').split('\u00b7')[0]||'').trim();
+      return {t:t,a:a};
+    }
+    sendEvent('visit');
+    var audio=document.querySelector('audio');
+    var lastPlayKey='', lastPlayAt=0;
+    if(audio){
+      audio.addEventListener('play',function(){
+        var c=curTrack(), key=c.t+'|'+c.a, now=Date.now();
+        if(key===lastPlayKey&&now-lastPlayAt<5000) return;
+        lastPlayKey=key; lastPlayAt=now;
+        if(c.t) sendEvent('play',c.t,c.a);
+      });
+    }
+    var mvWrap=document.querySelector('.mv-framewrap');
+    if(mvWrap&&window.MutationObserver){
+      var mvSentFor='';
+      new MutationObserver(function(){
+        var v=mvWrap.querySelector('video');
+        if(v&&v.src&&v.src!==mvSentFor){ mvSentFor=v.src; var c=curTrack(); sendEvent('mv',c.t,c.a); }
+      }).observe(mvWrap,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
+    }
+
+    /* ---- library cloud sync (last-write-wins, server keeps 10 backups) ---- */
+    var origSet=localStorage.setItem.bind(localStorage);
+    var lastSentHash='';
+    function hashOf(){ return (localStorage.getItem(LIB_KEY)||'')+'|'+(localStorage.getItem(PREF_KEY)||''); }
+    function localUpdated(){ try{ return (JSON.parse(localStorage.getItem(META)||'{}').updated)||0; }catch(e){ return 0; } }
+    function setMeta(u){ try{ origSet(META, JSON.stringify({updated:u})); }catch(e){} }
+    async function upload(){
+      var lib=localStorage.getItem(LIB_KEY)||'', pref=localStorage.getItem(PREF_KEY)||'';
+      var u=Date.now();
+      try{
+        var r=await fetch(BASE+'/lib/set?key='+SKEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:lib,prefs:pref,updated:u})});
+        var j=await r.json();
+        if(j&&j.code===200){ setMeta(u); lastSentHash=lib+'|'+pref; }
+      }catch(e){}
+    }
+    var uploadTimer=null;
+    function scheduleUpload(){
+      if(uploadTimer) clearTimeout(uploadTimer);
+      uploadTimer=setTimeout(function(){ if(hashOf()!==lastSentHash) upload(); },1500);
+    }
+    localStorage.setItem=function(k,v){
+      origSet(k,v);
+      if(k===LIB_KEY||k===PREF_KEY) scheduleUpload();
+    };
+    (async function initSync(){
+      try{
+        var r=await fetch(BASE+'/lib/get?key='+SKEY);
+        var j=await r.json();
+        var remote=(j&&j.data)?j:null;
+        var lu=localUpdated();
+        if(remote&&remote.updated>lu){
+          lastSentHash=(remote.data.library||'')+'|'+(remote.data.prefs||'');
+          if(remote.data.library) origSet(LIB_KEY, remote.data.library);
+          if(remote.data.prefs) origSet(PREF_KEY, remote.data.prefs);
+          setMeta(remote.updated);
+          if(!sessionStorage.getItem('samoye-sync-reloaded')){
+            sessionStorage.setItem('samoye-sync-reloaded','1');
+            location.reload();
+          }
+        }else{
+          var cur=hashOf();
+          var remoteHash=remote?((remote.data.library||'')+'|'+(remote.data.prefs||'')):null;
+          if(cur!=='|'&&cur!==remoteHash) upload(); else lastSentHash=cur;
+        }
+      }catch(e){}
+    })();
+  })();
+  </script>
 </body>
 </html>

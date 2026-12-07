@@ -3170,12 +3170,13 @@
     }
 
     async function ensureTrackDetails(track){
-      if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl)) return;
+      if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl) && track.urlAt && (Date.now()-track.urlAt<480000)) return;
       dom.playerStatus.textContent=t('playerStatusLoading');
       if(track.source==='netease') await fetchNeteaseDetails(track);
       else if(track.source==='kuwo') await fetchKuwoDetails(track);
       else if(track.source==='joox') await fetchJooxDetails(track);
       else await fetchQQDetails(track);
+      if(track.audioUrl) track.urlAt=Date.now();
     }
 
     // ===================== 歌词处理 =====================
@@ -3384,9 +3385,11 @@
         const idx=state.playContext.index??-1;
         let next=null;
         if(state.playMode==='shuffle'){
-          if(list.length>1){ let n; do{ n=Math.floor(Math.random()*list.length); }while(n===idx); next=list[n]; }
+          if(list.length>1){ let n; do{ n=Math.floor(Math.random()*list.length); }while(n===idx); state.nextShuffleIdx=n; next=list[n]; }
         }else{
-          next=list[(idx+1+list.length)%list.length];
+          let n=(idx+1+list.length)%list.length; let g=0;
+          while(g<list.length&&state.failedKeys&&state.failedKeys.has(trackFailKey(list[n]))){ n=(n+1)%list.length; g++; }
+          next=list[n];
         }
         if(next&&next!==state.currentTrack)ensureTrackDetails(next).catch(()=>{});
       }catch(e){}
@@ -3416,7 +3419,7 @@
     async function playTrack(track,context){
       if(!track)return;
       const wasAuto=state.autoNav; state.autoNav=false;
-      if(!wasAuto)state.failedKeys.delete(trackFailKey(track));
+      if(!wasAuto){ state.failedKeys.delete(trackFailKey(track)); state.nextShuffleIdx=null; }
       state.currentTrack=track;
       state.playContext=context||state.playContext;
 
@@ -3464,19 +3467,38 @@
       updateMainFavButton();
 
       try{
-        await ensureTrackDetails(track);
-        applyUI();
-        state.lyricLines = track.lrc ? parseLRC(track.lrc) : [];
-        renderLyrics();
-        if(!track.audioUrl){handlePlayFailure(track);return;}
-        dom.audio.src=track.audioUrl;
-        await dom.audio.play();
-        state.isPlaying=true;
-        dom.playBtn.innerHTML=ICON_PAUSE;
-        dom.playerStatus.textContent=t('playerStatusPlaying');
-        updateMediaSession(track);
-        savePrefs();
-        setTimeout(prefetchNext,600);
+        if(track.audioUrl && track.urlAt && (Date.now()-track.urlAt<480000)){
+          // Fast path (v30): a fresh prefetched URL starts immediately, in the
+          // same task as the 'ended' event. iOS suspends background pages, so
+          // any network wait before play() can stall auto-advance for good.
+          dom.audio.src=track.audioUrl;
+          const pr=dom.audio.play();
+          if(pr&&pr.catch)pr.catch(()=>{});
+          state.isPlaying=true;
+          dom.playBtn.innerHTML=ICON_PAUSE;
+          dom.playerStatus.textContent=t('playerStatusPlaying');
+          updateMediaSession(track);
+          savePrefs();
+          setTimeout(prefetchNext,600);
+          ensureTrackDetails(track).then(()=>{
+            applyUI();
+            if(track.lrc){ state.lyricLines=parseLRC(track.lrc); renderLyrics(); }
+          }).catch(()=>{});
+        }else{
+          await ensureTrackDetails(track);
+          applyUI();
+          state.lyricLines = track.lrc ? parseLRC(track.lrc) : [];
+          renderLyrics();
+          if(!track.audioUrl){handlePlayFailure(track);return;}
+          dom.audio.src=track.audioUrl;
+          await dom.audio.play();
+          state.isPlaying=true;
+          dom.playBtn.innerHTML=ICON_PAUSE;
+          dom.playerStatus.textContent=t('playerStatusPlaying');
+          updateMediaSession(track);
+          savePrefs();
+          setTimeout(prefetchNext,600);
+        }
       }catch(e){
         console.error(e);
         handlePlayFailure(track);
@@ -3536,7 +3558,12 @@
           idx=0;
         }else{
           let newIdx;
-          do{ newIdx=Math.floor(Math.random()*list.length); }while(newIdx===idx);
+          if(typeof state.nextShuffleIdx==='number'&&state.nextShuffleIdx!==idx&&state.nextShuffleIdx>=0&&state.nextShuffleIdx<list.length){
+            newIdx=state.nextShuffleIdx;
+          }else{
+            do{ newIdx=Math.floor(Math.random()*list.length); }while(newIdx===idx);
+          }
+          state.nextShuffleIdx=null;
           idx=newIdx;
         }
       }else{
@@ -4824,7 +4851,9 @@
     /* ---- sleep timer (v27: in the fav row; lyric card removed at Abe's request) ---- */
     (function(){
       var sleepBtn=document.getElementById('sleep-btn');
-      if(!sleepBtn) return;
+      var audioEl=document.getElementById('audio');
+      var volEl=document.getElementById('volume-slider');
+      if(!sleepBtn||!audioEl) return;
       var sleepIco=document.getElementById('sleep-ico');
       var sleepLab=document.getElementById('sleep-lab');
       var sleepMode=null, sleepEndAt=0, sleepBaseVol=null, sleepTick=null;
@@ -4843,17 +4872,17 @@
       function stopSleep(restore){
         if(sleepTick){ clearInterval(sleepTick); sleepTick=null; }
         sleepMode=null;
-        if(restore&&sleepBaseVol!=null){ try{ dom.audio.volume=sleepBaseVol; if(dom.volumeSlider) dom.volumeSlider.value=sleepBaseVol; }catch(e){} }
+        if(restore&&sleepBaseVol!=null){ try{ audioEl.volume=sleepBaseVol; if(volEl) volEl.value=sleepBaseVol; }catch(e){} }
         sleepBaseVol=null; paintSleep();
       }
       function sleepTickFn(){
         if(sleepMode==='mins'){
           var left=sleepEndAt-Date.now();
-          if(left<=0){ dom.audio.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
-          if(left<=20000&&sleepBaseVol!=null){ try{ dom.audio.volume=Math.max(0, sleepBaseVol*(left/20000)); }catch(e){} }
+          if(left<=0){ audioEl.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
+          if(left<=20000&&sleepBaseVol!=null){ try{ audioEl.volume=Math.max(0, sleepBaseVol*(left/20000)); }catch(e){} }
           paintSleep();
         }else if(sleepMode==='track'){
-          var a=dom.audio;
+          var a=audioEl;
           if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
         }
       }
@@ -4869,7 +4898,7 @@
         }else{
           var min=parseInt(v,10);
           if(!min||min<1){ toast('没看懂，请输入分钟数'); return; }
-          sleepMode='mins'; sleepBaseVol=dom.audio.volume; sleepEndAt=Date.now()+min*60000;
+          sleepMode='mins'; sleepBaseVol=audioEl.volume; sleepEndAt=Date.now()+min*60000;
           if(sleepTick) clearInterval(sleepTick);
           sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('定时关闭：'+min+' 分钟后停止，最后 20 秒慢慢变小声');
         }
@@ -4878,7 +4907,7 @@
 
     /* perf v29: gate ambient animation cost on playback/visibility state */
     (function(){
-      var a=dom.audio; if(!a) return;
+      var a=document.getElementById('audio'); if(!a) return;
       function on(){ document.body.classList.add('is-playing'); }
       function off(){ document.body.classList.remove('is-playing'); }
       a.addEventListener('play',on); a.addEventListener('pause',off); a.addEventListener('ended',off);

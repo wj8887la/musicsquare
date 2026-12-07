@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
   <meta charset="UTF-8" />
-  <title>皮卡丘的音乐站 - Pikachu Music</title>
+  <title>萨摩耶音乐站 - Samoye Music</title>
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <!-- 圆润可爱字体 -->
@@ -1253,6 +1253,53 @@
       .search-mini-item, .track-item{ animation:none; }
       .lyrics-inner{ scroll-behavior:auto; }
     }
+
+    /* ===== Design v2 (2026-12-07): breathing room, mobile rework, Samoye brand ===== */
+    .mascot-emoji{ display:flex; align-items:center; justify-content:center; width:100%; height:100%; font-size:32px; line-height:1; }
+    .app{ padding:18px 20px; gap:16px; }
+    .layout{ gap:16px; }
+    .panel{ padding:16px 18px; border-radius:20px; }
+    .panel-header{ margin-bottom:12px; }
+    .panel-title{ font-size:15px; }
+    header{ padding:12px 20px; }
+    .player-top{ gap:16px; }
+    .player-main{ gap:10px; }
+    .track-title{ font-size:21px; }
+    .track-artist{ font-size:13px; }
+    .player-controls{ gap:10px; margin-top:8px; }
+    .control-main .play-btn{ width:46px; height:46px; font-size:20px; }
+    .input{ padding:10px 12px; font-size:14px; }
+    .source-chip{ padding:8px 12px; }
+    .search-mini-item, .track-item{ padding-top:10px; padding-bottom:10px; }
+    .cover-wrapper{ border-radius:50%; }
+    #cover-img{ border-radius:50%; }
+
+    @media (max-width:860px){
+      html, body{ overflow:auto; }
+      .app{ margin:8px; height:auto; min-height:calc(100dvh - 16px); padding:12px; gap:12px; border-radius:20px; }
+      .layout{ grid-template-rows:auto auto auto; gap:12px; }
+      .panel{ padding:14px; min-height:auto; }
+      header{ padding:10px 14px; }
+      .shortcut-hint{ display:none; }
+      .player-top{ flex-direction:column; align-items:center; min-height:0; gap:12px; }
+      .cover-wrapper{ width:168px; height:168px; }
+      .player-main{ width:100%; align-items:center; }
+      .track-title-row{ flex-direction:column; align-items:center; gap:8px; width:100%; }
+      .track-text{ max-width:100%; text-align:center; }
+      .track-tags{ justify-content:center; }
+      .player-actions{ flex-direction:row; align-items:center; justify-content:center; flex-wrap:wrap; }
+      .status-pill{ max-width:100%; white-space:normal; text-align:center; }
+      .control-row{ flex-direction:column; gap:10px; }
+      .control-main{ justify-content:center; }
+      .control-secondary{ display:none; }
+      .lyrics-container{ flex:none; height:280px; }
+      .search-results-mini{ flex:none; max-height:300px; }
+      .playlist-list{ flex:none; max-height:360px; overflow-y:auto; }
+      .source-row{ flex-wrap:wrap; }
+      .source-chip{ flex:1 1 42%; justify-content:center; min-height:42px; }
+      .playlist-tabs{ overflow-x:auto; white-space:nowrap; max-width:52vw; }
+      .btn{ min-height:40px; }
+    }
   </style>
 </head>
 <body>
@@ -1262,12 +1309,11 @@
     <header class="ripple-target">
       <div class="logo-area">
         <div class="pikachu-box ripple-target">
-          <!-- 请放一张你喜欢的 pikachu.gif 到同目录 -->
-          <img src="pikachu.gif" alt="Pikachu" class="pikachu-img">
+          <span class="mascot-emoji" aria-hidden="true">🐶</span>
         </div>
         <div class="title-text">
-          <h1 data-i18n="appTitle">皮卡丘的音乐站</h1>
-          <p data-i18n="authorLabel">作者：Zhenchao Jin + GPT 5.1</p>
+          <h1 data-i18n="appTitle">萨摩耶音乐站</h1>
+          <p data-i18n="authorLabel">站长：Samoye</p>
         </div>
       </div>
       <div class="header-controls">
@@ -1497,7 +1543,7 @@
         <button id="shortcut-close" class="modal-close-btn">×</button>
       </div>
       <p class="modal-desc" data-i18n="shortcutPanelDesc">
-        使用键盘可以更加方便地控制皮卡丘的音乐站：
+        使用键盘可以更加方便地控制萨摩耶音乐站：
       </p>
       <div class="shortcut-grid">
         <div class="shortcut-card">
@@ -1545,11 +1591,11 @@
   (function(){
     const translations = {
       zh: {
-        appTitle:"皮卡丘的音乐站",
-        authorLabel:"作者：Zhenchao Jin + GPT 5.1",
+        appTitle:"萨摩耶音乐站",
+        authorLabel:"站长：Samoye",
         shortcutHint:"快捷键：Space 播放/暂停 · ←/→ 跳转 · ↑/↓ 音量 · N/P 切歌 · F 收藏 · L 切换歌词效果",
         shortcutPanelTitle:"快捷键说明",
-        shortcutPanelDesc:"使用键盘可以更加方便地控制皮卡丘的音乐站：",
+        shortcutPanelDesc:"使用键盘可以更加方便地控制萨摩耶音乐站：",
         shortcutPlayPause:"播放 / 暂停",
         shortcutSeek:"快退 / 快进 5 秒",
         shortcutVolume:"音量加 / 减",
@@ -1631,11 +1677,11 @@
         modalCancel:"取消"
       },
       en: {
-        appTitle:"Pikachu Music Station",
-        authorLabel:"Author: Zhenchao Jin + GPT 5.1",
+        appTitle:"Samoye Music Station",
+        authorLabel:"by Samoye",
         shortcutHint:"Shortcuts: Space Play/Pause · ←/→ Seek · ↑/↓ Volume · N/P Track · F Fav · L Lyrics FX",
         shortcutPanelTitle:"Keyboard Shortcuts",
-        shortcutPanelDesc:"Control Pikachu Music Station more easily with your keyboard:",
+        shortcutPanelDesc:"Control Samoye Music Station more easily with your keyboard:",
         shortcutPlayPause:"Play / Pause",
         shortcutSeek:"Seek backward / forward 5s",
         shortcutVolume:"Volume up / down",
@@ -1925,7 +1971,7 @@
       const a=document.createElement('a');
       const date=new Date().toISOString().slice(0,10);
       a.href=url;
-      a.download='pikachu-music-playlists-'+date+'.json';
+      a.download='samoye-music-playlists-'+date+'.json';
       document.body.appendChild(a);
       a.click();
       a.remove();

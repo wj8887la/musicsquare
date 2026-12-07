@@ -1844,6 +1844,10 @@
   html, body{ max-width:100%; overflow-x:clip; }
   .app{ max-width:100%; }
   img, video, canvas{ max-width:100%; }
+
+  /* ===== v37: click light effects OFF (Abe: 点击光效关掉) ===== */
+  *{ -webkit-tap-highlight-color: transparent; }
+  .ripple-circle, .ripple-circle-inner{ display:none !important; }
   </style>
 </head>
 <body>

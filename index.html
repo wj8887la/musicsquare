@@ -4555,11 +4555,11 @@
   })();
   </script>
   <script>
-  /* ===== Sync+Stats v19 (2026-12-07): cloud-sync library via status.samoye.bond + usage beacons ===== */
+  /* ===== Sync+Stats v20 (2026-12-07): per-user sync spaces (code-gated) + usage beacons ===== */
   (function(){
     var BASE='https://status.samoye.bond';
     var SKEY='8340b742d6f496df';
-    var LIB_KEY='pikachu-music-library-v1', PREF_KEY='pikachu-music-prefs-v1', META='samoye-sync-meta-v1';
+    var LIB_KEY='pikachu-music-library-v1', PREF_KEY='pikachu-music-prefs-v1', META='samoye-sync-meta-v1', CODE_KEY='samoye-sync-code';
     function sendEvent(type,title,artist){
       try{
         fetch(BASE+'/event',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
@@ -4591,23 +4591,37 @@
       }).observe(mvWrap,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
     }
 
-    /* ---- library cloud sync (last-write-wins, server keeps 10 backups) ---- */
+    /* ---- cloud sync, isolated per sync-code (code -> sha256 space) ---- */
     var origSet=localStorage.setItem.bind(localStorage);
-    var lastSentHash='';
+    var SPACE=null, lastSentHash='';
+    function toast(msg){
+      var t=document.getElementById('toast');
+      if(!t){ alert(msg); return; }
+      t.textContent=msg; t.classList.add('show');
+      setTimeout(function(){ t.classList.remove('show'); },2400);
+    }
+    async function sha256hex(text){
+      var buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+    }
     function hashOf(){ return (localStorage.getItem(LIB_KEY)||'')+'|'+(localStorage.getItem(PREF_KEY)||''); }
-    function localUpdated(){ try{ return (JSON.parse(localStorage.getItem(META)||'{}').updated)||0; }catch(e){ return 0; } }
-    function setMeta(u){ try{ origSet(META, JSON.stringify({updated:u})); }catch(e){} }
+    function localUpdated(){
+      try{ var m=JSON.parse(localStorage.getItem(META)||'{}'); return m.space===SPACE?(m.updated||0):0; }catch(e){ return 0; }
+    }
+    function setMeta(u){ try{ origSet(META, JSON.stringify({space:SPACE, updated:u})); }catch(e){} }
     async function upload(){
+      if(!SPACE) return;
       var lib=localStorage.getItem(LIB_KEY)||'', pref=localStorage.getItem(PREF_KEY)||'';
       var u=Date.now();
       try{
-        var r=await fetch(BASE+'/lib/set?key='+SKEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:lib,prefs:pref,updated:u})});
+        var r=await fetch(BASE+'/lib/set?key='+SKEY+'&space='+SPACE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:lib,prefs:pref,updated:u})});
         var j=await r.json();
         if(j&&j.code===200){ setMeta(u); lastSentHash=lib+'|'+pref; }
       }catch(e){}
     }
     var uploadTimer=null;
     function scheduleUpload(){
+      if(!SPACE) return;
       if(uploadTimer) clearTimeout(uploadTimer);
       uploadTimer=setTimeout(function(){ if(hashOf()!==lastSentHash) upload(); },1500);
     }
@@ -4615,9 +4629,10 @@
       origSet(k,v);
       if(k===LIB_KEY||k===PREF_KEY) scheduleUpload();
     };
-    (async function initSync(){
+    async function initSync(){
+      if(!SPACE) return;
       try{
-        var r=await fetch(BASE+'/lib/get?key='+SKEY);
+        var r=await fetch(BASE+'/lib/get?key='+SKEY+'&space='+SPACE);
         var j=await r.json();
         var remote=(j&&j.data)?j:null;
         var lu=localUpdated();
@@ -4636,7 +4651,56 @@
           if(cur!=='|'&&cur!==remoteHash) upload(); else lastSentHash=cur;
         }
       }catch(e){}
-    })();
+    }
+    async function enableWithCode(code){
+      SPACE=await sha256hex(code);
+      lastSentHash='';
+      await initSync();
+    }
+    var savedCode=localStorage.getItem(CODE_KEY)||'';
+    if(savedCode) enableWithCode(savedCode);
+
+    /* sync-code button in the player actions row */
+    var actions=document.querySelector('.player-actions');
+    if(actions){
+      var btn=document.createElement('button');
+      btn.className='mv-pill ripple-target';
+      btn.id='sync-code-btn';
+      function paint(){
+        btn.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg><span>'+(localStorage.getItem(CODE_KEY)?'同步中':'同步')+'</span>';
+      }
+      paint();
+      btn.addEventListener('click',async function(){
+        var cur=localStorage.getItem(CODE_KEY)||'';
+        if(!cur){
+          var code=prompt('设置你的同步码：你的每台设备输入同一个码，收藏和歌单就会互通。想一个只有你知道、又好记的码（字母+数字）：');
+          if(code&&code.trim()){
+            origSet(CODE_KEY, code.trim());
+            await enableWithCode(code.trim());
+            paint();
+            toast('云同步已开启');
+          }
+        }else{
+          var next=prompt('同步已开启，本机同步码是「'+cur+'」。\n更换同步码请输入新码；清空则关闭本机同步：', cur);
+          if(next===null) return;
+          next=next.trim();
+          if(next===cur) return;
+          if(!next){
+            localStorage.removeItem(CODE_KEY);
+            SPACE=null;
+            paint();
+            toast('本机同步已关闭');
+          }else{
+            origSet(CODE_KEY, next);
+            await enableWithCode(next);
+            paint();
+            toast('已切换同步码');
+          }
+        }
+      });
+      var mvPill=actions.querySelector('.mv-pill');
+      if(mvPill) actions.insertBefore(btn, mvPill); else actions.insertBefore(btn, actions.firstChild);
+    }
   })();
   </script>
 </body>

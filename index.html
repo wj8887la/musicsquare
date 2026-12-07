@@ -1670,6 +1670,24 @@
     .player-btn-row .btn-icon{ width:40px; height:40px; color:rgba(255,255,255,.85); }
     .player-btn-row .btn-icon svg{ width:21px; height:21px; }
     #fav-btn.btn-fav-active{ background:transparent; box-shadow:none; color:#ff5470; }
+
+    /* ===== Layout v14 (2026-12-07): merged mode button up top, fav/download down, transport on its own row ===== */
+    .playmode-row{ display:none !important; }
+    .player-actions{ flex-direction:row; align-items:center; gap:8px; }
+    #mode-cycle-btn{
+      background:transparent; border:none; box-shadow:none;
+      -webkit-backdrop-filter:none; backdrop-filter:none;
+      width:40px; height:40px; border-radius:50%;
+      display:inline-flex; align-items:center; justify-content:center;
+      color:#ffffff; cursor:pointer; position:relative; padding:0;
+      transition:transform .12s ease, opacity .12s ease;
+    }
+    #mode-cycle-btn:active{ transform:scale(.88); opacity:.65; }
+    #mode-cycle-btn svg{ width:21px; height:21px; display:block; }
+    #mode-cycle-btn .mode-one{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:9px; font-weight:800; line-height:1; pointer-events:none; }
+    .control-row{ justify-content:center; }
+    .utility-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    @media (max-width:860px){ .utility-row{ justify-content:center; } }
   </style>
 </head>
 <body>
@@ -4264,6 +4282,53 @@
     var pm=document.querySelector('.playmode-row');
     var cr=document.querySelector('.control-row');
     if(pm&&cr&&pm.parentNode!==cr){ cr.insertBefore(pm, cr.firstChild); }
+  })();
+  </script>
+  <script>
+  /* ===== Layout v14 (2026-12-07): one cycling mode button (top), fav/download moved down, transport alone ===== */
+  (function(){
+    var actions=document.querySelector('.player-actions');
+    var btnRow=document.querySelector('.player-btn-row');
+    var status=document.getElementById('player-status');
+    var controls=document.querySelector('.player-controls');
+    var controlRow=document.querySelector('.control-row');
+    var vol=document.querySelector('.control-secondary');
+    if(!actions||!btnRow||!controls||!controlRow) return;
+
+    /* merged mode button, placed where fav/download used to be */
+    var cycle=document.createElement('button');
+    cycle.id='mode-cycle-btn';
+    cycle.className='ripple-target';
+    cycle.title='播放模式';
+    if(status&&status.parentNode===actions) actions.insertBefore(cycle, status);
+    else actions.insertBefore(cycle, actions.firstChild);
+
+    function syncModeIcon(){
+      var active=document.querySelector('.playmode-btn.active');
+      if(active) cycle.innerHTML=active.innerHTML;
+    }
+    cycle.addEventListener('click',function(){
+      var order=['list','single','shuffle'];
+      var active=document.querySelector('.playmode-btn.active');
+      var cur=active?active.dataset.mode:'list';
+      var next=order[(order.indexOf(cur)+1)%order.length];
+      var target=document.querySelector('.playmode-btn[data-mode="'+next+'"]');
+      if(target) target.click();
+      syncModeIcon();
+    });
+    if(window.MutationObserver){
+      document.querySelectorAll('.playmode-btn').forEach(function(b){
+        new MutationObserver(syncModeIcon).observe(b,{attributes:true,attributeFilter:['class']});
+      });
+    }
+    syncModeIcon();
+
+    /* utility row under the transport row: fav/download (left) + volume (right) */
+    var util=document.createElement('div');
+    util.className='utility-row';
+    controlRow.parentNode.insertBefore(util, controlRow.nextSibling);
+    util.appendChild(btnRow);
+    if(vol) util.appendChild(vol);
   })();
   </script>
 </body>

@@ -4646,17 +4646,43 @@
       var buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
       return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
     }
+    var ENC_KEY=null;
+    async function deriveKey(code){
+      var enc=new TextEncoder();
+      var base=await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+      return crypto.subtle.deriveKey({name:'PBKDF2', salt:enc.encode('samoye-music-e2e-v1'), iterations:150000, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+    }
+    function b64(buf){
+      var u=new Uint8Array(buf), out='';
+      for(var i=0;i<u.length;i+=8192){ out+=String.fromCharCode.apply(null, u.subarray(i,i+8192)); }
+      return btoa(out);
+    }
+    function unb64(str){ return Uint8Array.from(atob(str), function(c){ return c.charCodeAt(0); }); }
+    async function encPayload(lib, pref){
+      var iv=crypto.getRandomValues(new Uint8Array(12));
+      var ct=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, ENC_KEY, new TextEncoder().encode(JSON.stringify({library:lib, prefs:pref})));
+      return 'ENC1:'+b64(iv)+':'+b64(ct);
+    }
+    async function decPayload(env){
+      var parts=String(env||'').split(':');
+      if(parts.length!==3||parts[0]!=='ENC1') return null;
+      try{
+        var pt=await crypto.subtle.decrypt({name:'AES-GCM', iv:unb64(parts[1])}, ENC_KEY, unb64(parts[2]));
+        return JSON.parse(new TextDecoder().decode(pt));
+      }catch(e){ return null; }
+    }
     function hashOf(){ return (localStorage.getItem(LIB_KEY)||'')+'|'+(localStorage.getItem(PREF_KEY)||''); }
     function localUpdated(){
       try{ var m=JSON.parse(localStorage.getItem(META)||'{}'); return m.space===SPACE?(m.updated||0):0; }catch(e){ return 0; }
     }
     function setMeta(u){ try{ origSet(META, JSON.stringify({space:SPACE, updated:u})); }catch(e){} }
     async function upload(){
-      if(!SPACE) return;
+      if(!SPACE||!ENC_KEY) return;
       var lib=localStorage.getItem(LIB_KEY)||'', pref=localStorage.getItem(PREF_KEY)||'';
       var u=Date.now();
       try{
-        var r=await fetch(BASE+'/lib/set?key='+SKEY+'&space='+SPACE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:lib,prefs:pref,updated:u})});
+        var env=await encPayload(lib, pref);
+        var r=await fetch(BASE+'/lib/set?key='+SKEY+'&space='+SPACE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:env,prefs:'',updated:u})});
         var j=await r.json();
         if(j&&j.code===200){ setMeta(u); lastSentHash=lib+'|'+pref; }
       }catch(e){}
@@ -4677,6 +4703,12 @@
         var r=await fetch(BASE+'/lib/get?key='+SKEY+'&space='+SPACE);
         var j=await r.json();
         var remote=(j&&j.data)?j:null;
+        if(remote&&remote.data&&typeof remote.data.library==='string'&&remote.data.library.indexOf('ENC1:')===0){
+          var dec=await decPayload(remote.data.library);
+          if(!dec) return;
+          remote.data.library=dec.library||'';
+          remote.data.prefs=dec.prefs||'';
+        }
         var lu=localUpdated();
         if(remote&&remote.updated>lu){
           lastSentHash=(remote.data.library||'')+'|'+(remote.data.prefs||'');
@@ -4696,6 +4728,7 @@
     }
     async function enableWithCode(code){
       SPACE=await sha256hex(code);
+      ENC_KEY=await deriveKey(code);
       lastSentHash='';
       await initSync();
     }
@@ -4715,7 +4748,7 @@
       btn.addEventListener('click',async function(){
         var cur=localStorage.getItem(CODE_KEY)||'';
         if(!cur){
-          var code=prompt('设置你的同步码：你的每台设备输入同一个码，收藏和歌单就会互通。想一个只有你知道、又好记的码（字母+数字）：');
+          var code=prompt('设置你的同步码：你的每台设备输入同一个码，收藏和歌单就会互通。内容会先在本机加密再存云端，服务器上只有密文。想一个只有你知道、又好记的码（字母+数字）：');
           if(code&&code.trim()){
             origSet(CODE_KEY, code.trim());
             await enableWithCode(code.trim());

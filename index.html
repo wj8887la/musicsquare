@@ -1945,8 +1945,26 @@
     .lyrics-container{ height:230px; }
   }
 
-  /* ===== v45: album covers stay upright (artwork has an orientation) ===== */
-  #cover-img.is-spinning{ animation:none; }
+  /* ===== v46: full-audit refinement (all panels, from screenshots) ===== */
+  .source-chip input[type="checkbox"]{ appearance:none; -webkit-appearance:none; width:18px; height:18px; border-radius:5px; border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.05); display:inline-grid; place-items:center; margin:0; flex:none; cursor:pointer; }
+  .source-chip input[type="checkbox"]:checked{ background:linear-gradient(150deg,#f7dc96,#e2b654); border-color:rgba(245,200,76,.6); }
+  .source-chip input[type="checkbox"]:checked::after{ content:""; width:10px; height:6px; border-left:2px solid #241a03; border-bottom:2px solid #241a03; transform:rotate(-45deg) translateY(-1px); }
+  .playlist-panel .panel-title{ white-space:nowrap; }
+  .playlist-panel .playlist-tabs{ flex-wrap:nowrap; }
+  .playlist-panel .playlist-tab{ white-space:nowrap; }
+  @media (max-width:860px){
+    .playlist-panel .panel-header{ flex-direction:column; align-items:stretch; gap:10px; }
+    .playlist-panel .playlist-tabs{ display:flex; }
+    .playlist-panel .playlist-tab{ flex:1; text-align:center; }
+  }
+  #playlist-list .track-item.playing{ border-color:rgba(245,200,76,.55); background:rgba(245,200,76,.07); box-shadow:0 0 0 1px rgba(245,200,76,.22), 0 6px 16px rgba(0,0,0,.35); }
+  #playlist-list .track-meta-sub{ justify-content:flex-start; gap:8px; }
+  .playlist-bar{ background:transparent; border:none; box-shadow:none; }
+  .playlist-info{ color:var(--text-sub); font-size:11.5px; }
+  #volume-slider{ accent-color:#e8cf8f; }
+  #load-more-btn{ white-space:nowrap; }
+  .limit-label{ white-space:nowrap; }
+  .cover-placeholder{ padding:0 12px; text-align:center; }
   </style>
 </head>
 <body>

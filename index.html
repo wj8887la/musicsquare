@@ -1932,6 +1932,18 @@
   .track-artist{ letter-spacing:.03em; }
   ::selection{ background:rgba(245,200,76,.35); }
   .btn{ transition-timing-function:cubic-bezier(.22,.8,.32,1); }
+
+  /* ===== v44: seen-and-fixed refinement (from real screenshots) ===== */
+  .cover-disc{ animation-duration:24s; }
+  .cover-disc::before{
+    background:radial-gradient(circle at 32% 28%, #454c5c, #1a1e26 55%, #0a0c10);
+    box-shadow:inset 0 0 0 1px rgba(245,200,76,.35), inset 0 1px 2px rgba(255,255,255,.18);
+  }
+  .status-pill{ padding:8px 14px; font-size:12.5px; background:rgba(255,255,255,.06); }
+  .lossless-pill{ border-color:rgba(245,200,76,.35); background:rgba(255,255,255,.05); color:#e8cf8f; }
+  @media (max-width:860px){
+    .lyrics-container{ height:230px; }
+  }
   </style>
 </head>
 <body>
@@ -1956,7 +1968,7 @@
         <div class="shortcut-hint" data-i18n="shortcutHint">
           快捷键：Space 播放/暂停 · ←/→ 跳转 · ↑/↓ 音量 · N/P 切歌 · F 收藏 · L 切换歌词效果
         </div>
-        <button id="shortcut-toggle-btn" class="shortcut-toggle-btn ripple-target" title="快捷键说明">⌨️</button>
+        <button id="shortcut-toggle-btn" class="shortcut-toggle-btn ripple-target" title="快捷键说明"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg></button>
       </div>
     </header>
 
@@ -2031,7 +2043,6 @@
             <span class="icon">🎧</span>
             <span data-i18n="playerTitle">正在播放</span>
           </div>
-          <span class="chip" data-i18n="playerSubtitle">歌词动态高亮 · 炫酷霓虹</span>
         </div>
 
         <div class="player-top">
@@ -2180,7 +2191,7 @@
     <div class="modal ripple-target">
       <div class="modal-header">
         <div class="modal-title-wrap">
-          <div class="modal-title-icon">⌨️</div>
+          <div class="modal-title-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></svg></div>
           <span data-i18n="shortcutPanelTitle">快捷键说明</span>
         </div>
         <button id="shortcut-close" class="modal-close-btn">×</button>

@@ -4459,7 +4459,8 @@
     var controlRow=document.querySelector('.control-row');
     var vol=document.querySelector('.control-secondary');
     var fav=document.getElementById('fav-btn');
-    var dl=btnRow?btnRow.querySelectorAll('button')[1]:null;
+    var dl=document.getElementById('download-btn');
+    var sleepBtnEl=document.getElementById('sleep-btn');
     if(!btnRow||!controls||!controlRow||!fav) return;
 
     var cycle=document.createElement('button');
@@ -4492,6 +4493,7 @@
     util.appendChild(fav);
     util.appendChild(cycle);
     if(dl) util.appendChild(dl);
+    if(sleepBtnEl) util.appendChild(sleepBtnEl);
     if(vol) util.appendChild(vol);
     if(btnRow.parentNode) btnRow.parentNode.removeChild(btnRow);
     syncModeIcon();

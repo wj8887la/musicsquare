@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>萨摩耶音乐站 · Samoye Music</title>
+<meta name="description" content="网易云 · QQ音乐 · 酷我 · JOOX 四大音源一站畅听，无损音质，记得歌词也能找歌。站长 Samoye 邀你听歌。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="萨摩耶音乐站 · Samoye Music">
+<meta property="og:description" content="四大音源一站畅听 · 无损音质 · 歌词找歌 · 免费无需注册">
+<meta property="og:image" content="https://music.samoye.bond/samoyed.gif">
+<meta property="og:url" content="https://music.samoye.bond/share.html">
+<meta name="theme-color" content="#0b0f1c">
+<style>
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    font-family:-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background:#070a16; color:#eef2fb; overflow-x:hidden;
+    display:flex; align-items:center; justify-content:center; min-height:100dvh; padding:28px 16px;
+    position:relative;
+  }
+  .blob{ position:fixed; border-radius:50%; filter:blur(70px); pointer-events:none; }
+  .blob.a{ width:420px; height:420px; left:-120px; top:-100px; background:rgba(88,120,255,.34); animation:drift 16s ease-in-out infinite alternate; }
+  .blob.b{ width:380px; height:380px; right:-110px; bottom:-120px; background:rgba(255,120,190,.20); animation:drift 20s ease-in-out infinite alternate-reverse; }
+  .blob.c{ width:260px; height:260px; left:55%; top:58%; background:rgba(110,220,255,.16); animation:drift 24s ease-in-out infinite alternate; }
+  @keyframes drift{ from{ transform:translate(0,0) scale(1); } to{ transform:translate(46px,30px) scale(1.12); } }
+  .note{ position:fixed; bottom:-40px; color:rgba(180,205,255,.20); pointer-events:none; animation:rise linear infinite; z-index:0; }
+  @keyframes rise{ to{ transform:translateY(-112dvh) rotate(24deg); opacity:0; } }
+  .card{
+    position:relative; z-index:1; width:min(430px, 100%); text-align:center;
+    padding:38px 30px 30px; border-radius:30px;
+    background:linear-gradient(155deg, rgba(255,255,255,.13), rgba(255,255,255,.045) 45%, rgba(255,255,255,.02));
+    border:1px solid rgba(255,255,255,.20);
+    -webkit-backdrop-filter:blur(20px) saturate(185%) brightness(1.06);
+    backdrop-filter:blur(20px) saturate(185%) brightness(1.06);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.06), 0 30px 70px rgba(0,0,0,.55);
+  }
+  .disc{
+    width:148px; height:148px; margin:0 auto 20px; border-radius:50%; padding:5px;
+    background:conic-gradient(from 210deg, rgba(255,255,255,.5), rgba(255,255,255,.06), rgba(140,180,255,.35), rgba(255,255,255,.5));
+    box-shadow:0 14px 34px rgba(0,0,0,.5), 0 0 42px rgba(120,170,255,.28);
+  }
+  .disc img{ width:100%; height:100%; border-radius:50%; object-fit:cover; display:block; animation:spin 26s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  h1{ font-size:32px; letter-spacing:.06em; font-weight:800;
+      background:linear-gradient(92deg, #ffffff, #bcd7ff 55%, #ffd9ec); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .en{ margin-top:5px; font-size:11px; letter-spacing:.42em; color:rgba(190,208,240,.65); font-weight:600; }
+  .tag{ margin-top:16px; font-size:14.5px; line-height:1.75; color:rgba(226,234,250,.88); }
+  .chips{ margin-top:20px; display:flex; flex-wrap:wrap; gap:9px; justify-content:center; }
+  .chip{
+    padding:7px 14px; border-radius:999px; font-size:12.5px; font-weight:600; color:#eaf1ff;
+    background:linear-gradient(150deg, rgba(255,255,255,.17), rgba(255,255,255,.05));
+    border:1px solid rgba(255,255,255,.22);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.30);
+    -webkit-backdrop-filter:blur(10px) saturate(170%); backdrop-filter:blur(10px) saturate(170%);
+  }
+  .cta{
+    display:block; margin-top:26px; padding:16px 20px; border-radius:18px; text-decoration:none;
+    font-size:17px; font-weight:800; letter-spacing:.08em; color:#fff;
+    background:linear-gradient(150deg, rgba(140,180,255,.42), rgba(96,130,255,.22) 55%, rgba(255,130,200,.20));
+    border:1px solid rgba(255,255,255,.35);
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.5), inset 0 -8px 18px rgba(255,255,255,.06), 0 14px 30px rgba(30,60,160,.45);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  .cta:active{ transform:scale(.97); }
+  .qr{ margin-top:24px; display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .qr .tile{ background:#fff; border-radius:16px; padding:10px; line-height:0; box-shadow:0 10px 24px rgba(0,0,0,.4); }
+  .qr span{ font-size:12px; color:rgba(190,208,240,.6); letter-spacing:.14em; }
+  .foot{ margin-top:22px; font-size:12.5px; color:rgba(178,196,230,.55); letter-spacing:.05em; }
+  .foot b{ color:rgba(230,238,255,.85); }
+  @media (prefers-reduced-motion: reduce){
+    .disc img, .blob, .note{ animation:none !important; }
+    .note{ display:none; }
+  }
+</style>
+</head>
+<body>
+  <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
+  <div class="card">
+    <div class="disc"><img src="samoyed.gif" alt="萨摩耶"></div>
+    <h1>萨摩耶音乐站</h1>
+    <div class="en">SAMOYE MUSIC</div>
+    <p class="tag">网易云 · QQ音乐 · 酷我 · JOOX<br>四大音源，一站畅听</p>
+    <div class="chips">
+      <span class="chip">无损音质</span>
+      <span class="chip">记得歌词也能搜歌</span>
+      <span class="chip">MV 播放</span>
+      <span class="chip">收藏云同步</span>
+    </div>
+    <a class="cta" href="https://music.samoye.bond/">开始听歌</a>
+    <div class="qr">
+      <div class="tile"><svg width="125" height="125" class="segno"><path transform="scale(5)" class="qrline" stroke="#141a2e" d="M0 0.5h7m1 0h2m1 0h1m1 0h1m2 0h1m1 0h7m-25 1h1m5 0h1m1 0h1m1 0h4m2 0h1m1 0h1m5 0h1m-25 1h1m1 0h3m1 0h1m2 0h1m2 0h3m3 0h1m1 0h3m1 0h1m-25 1h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h2m3 0h1m1 0h3m1 0h1m-25 1h1m1 0h3m1 0h1m4 0h3m1 0h2m1 0h1m1 0h3m1 0h1m-25 1h1m5 0h1m2 0h3m1 0h1m4 0h1m5 0h1m-25 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-17 1h4m-12 1h1m1 0h2m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m2 0h1m1 0h2m-25 1h2m1 0h3m1 0h2m2 0h2m3 0h2m1 0h1m3 0h1m-23 1h1m3 0h2m2 0h1m2 0h1m3 0h1m2 0h2m-18 1h3m2 0h4m1 0h5m2 0h3m-19 1h1m1 0h1m2 0h5m1 0h4m1 0h1m1 0h3m-23 1h1m1 0h1m3 0h2m1 0h1m1 0h4m1 0h3m3 0h1m-24 1h3m2 0h3m3 0h1m1 0h1m1 0h1m3 0h1m1 0h2m-24 1h1m1 0h2m4 0h1m1 0h2m4 0h2m1 0h2m3 0h1m-23 1h1m1 0h1m1 0h1m1 0h2m3 0h1m1 0h10m-17 1h1m2 0h1m1 0h1m2 0h1m3 0h1m1 0h1m1 0h1m-25 1h7m1 0h1m1 0h1m1 0h2m2 0h1m1 0h1m1 0h1m1 0h3m-25 1h1m5 0h1m1 0h1m1 0h3m1 0h1m1 0h1m3 0h1m2 0h2m-25 1h1m1 0h3m1 0h1m7 0h1m1 0h6m2 0h1m-25 1h1m1 0h3m1 0h1m1 0h4m1 0h1m2 0h3m1 0h5m-25 1h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h1m3 0h2m1 0h1m1 0h2m-24 1h1m5 0h1m4 0h4m3 0h1m1 0h1m1 0h1m-23 1h7m1 0h7m2 0h8"/></svg></div>
+      <span>扫 码 也 能 打 开</span>
+    </div>
+    <p class="foot">站长 <b>Samoye</b> 邀你听歌 · 免费 · 无需注册</p>
+  </div>
+  <script>
+    (function(){
+      var notes = ['\u266A','\u266B','\u2669'];
+      for (var i = 0; i < 8; i++) {
+        var el = document.createElement('div');
+        el.className = 'note';
+        el.textContent = notes[i % 3];
+        el.style.left = (6 + Math.random() * 88) + 'vw';
+        el.style.fontSize = (15 + Math.random() * 20) + 'px';
+        el.style.animationDuration = (11 + Math.random() * 10) + 's';
+        el.style.animationDelay = (-Math.random() * 14) + 's';
+        document.body.appendChild(el);
+      }
+    })();
+  </script>
+</body>
+</html>

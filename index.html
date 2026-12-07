@@ -3391,6 +3391,8 @@
           let n=(idx+1+list.length)%list.length; let g=0;
           while(g<list.length&&state.failedKeys&&state.failedKeys.has(trackFailKey(list[n]))){ n=(n+1)%list.length; g++; }
           next=list[n];
+          const n2=(n+1)%list.length;
+          if(list[n2]&&list[n2]!==next&&list[n2]!==state.currentTrack)ensureTrackDetails(list[n2]).catch(()=>{});
         }
         if(next&&next!==state.currentTrack)ensureTrackDetails(next).catch(()=>{});
       }catch(e){}
@@ -4159,6 +4161,10 @@
       let seeking=false, seekRatio=0;
       dom.audio.addEventListener('timeupdate',()=>{
         const cur=dom.audio.currentTime||0, dur=dom.audio.duration||0;
+        if(state.isPlaying&&!dom.audio.paused){
+          const nowMs=Date.now();
+          if(!state.lastPrefetchAt||nowMs-state.lastPrefetchAt>180000){ state.lastPrefetchAt=nowMs; prefetchNext(); }
+        }
         if(!seeking){
           dom.currentTime.textContent=formatTime(cur);
           if(dur>0){
@@ -4176,12 +4182,14 @@
       dom.audio.addEventListener('play',()=>{
         dom.coverImg.classList.add('is-spinning');
         state.isPlaying=true;
+        try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
       });
       dom.audio.addEventListener('pause',()=>{
         dom.coverImg.classList.remove('is-spinning');
         state.isPlaying=false;
+        try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='paused'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PLAY;
         dom.playerStatus.textContent=t('playerStatusPaused');
         audioLevel = 0;
@@ -4206,6 +4214,11 @@
         }catch(e){}
       });
 
+      document.addEventListener('visibilitychange',()=>{
+        if(document.hidden||!state.isPlaying)return;
+        if(dom.audio.ended){ playNext('next'); }
+        else if(dom.audio.paused&&dom.audio.src){ dom.audio.play().catch(()=>{}); }
+      });
       if('mediaSession' in navigator){
         try{
           navigator.mediaSession.setActionHandler('play',()=>togglePlayPause());

@@ -1,0 +1,41 @@
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "samoye-sync"
+          git config user.email "sync@samoye.bond"
+          git remote add upstream https://github.com/CharlesPikachu/musicsquare.git
+          git fetch upstream
+          if git merge upstream/main --no-edit; then
+            echo "result=merged" >> "$GITHUB_OUTPUT"
+          else
+            git merge --abort || true
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Push if merged
+        if: steps.merge.outputs.result == 'merged'
+        run: git push origin main
+      - name: Open issue on conflict
+        if: steps.merge.outputs.result == 'conflict'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "上游同步冲突，需要手动处理" --body "每日自动同步在合并 CharlesPikachu/musicsquare 的上游更新时出现代码冲突，已安全中止，线上版本未受影响。请让 Muse 手动把本地优化补丁 rebase 到新版后再同步。" || true
+          exit 1

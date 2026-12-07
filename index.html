@@ -3721,6 +3721,13 @@
       }
     }
 
+    function updateRowPlayIcons(){
+      const curUid=state.currentTrack?state.currentTrack.uid:null;
+      document.querySelectorAll('#playlist-list .row-play-btn').forEach(btn=>{
+        btn.innerHTML=(curUid&&btn.dataset.uid===curUid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
+      });
+    }
+
     function renderPlaylistList(){
       const wrap=dom.playlistList;
       wrap.innerHTML='';
@@ -3776,7 +3783,8 @@
         const act=document.createElement('div');
         act.className='track-actions';
         const pBtn=document.createElement('button');
-        pBtn.className='btn btn-secondary btn-icon ripple-target'; pBtn.innerHTML=ICON_PLAY;
+        pBtn.className='btn btn-secondary btn-icon ripple-target row-play-btn'; pBtn.dataset.uid=track.uid;
+        pBtn.innerHTML=(state.currentTrack&&state.currentTrack.uid===track.uid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
         const fBtn=document.createElement('button');
         fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.innerHTML=ICON_HEART;
         if(isFavorite(track)) fBtn.classList.add('btn-fav-active');
@@ -3787,6 +3795,7 @@
 
         pBtn.addEventListener('click',ev=>{
           ev.stopPropagation();
+          if(state.currentTrack&&state.currentTrack.uid===track.uid){ togglePlayPause(); return; }
           if(activeTab==='results'){
             const visible=getInterleavedSearchList();
             const i=visible.findIndex(x=>x.uid===track.uid);
@@ -4185,6 +4194,7 @@
         try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
+        updateRowPlayIcons();
       });
       dom.audio.addEventListener('pause',()=>{
         dom.coverImg.classList.remove('is-spinning');
@@ -4193,6 +4203,7 @@
         dom.playBtn.innerHTML=ICON_PLAY;
         dom.playerStatus.textContent=t('playerStatusPaused');
         audioLevel = 0;
+        updateRowPlayIcons();
       });
       dom.audio.addEventListener('ended',()=>{
         audioLevel = 0;

@@ -1796,6 +1796,12 @@
     /* ===== Draggable progress v25 (2026-12-07): pointer-drag seek, taller invisible hit area ===== */
     .progress-bar-wrapper{ touch-action:none; cursor:pointer; }
     .progress-bar-wrapper::after{ content:''; position:absolute; left:0; right:0; top:-9px; bottom:-9px; }
+    /* perf v29: cheaper frames, same look */
+    #cover-img.is-spinning{ will-change:transform; }
+    .search-mini-item, .track-item{ animation-delay:min(calc(var(--i,0)*28ms), 180ms); content-visibility:auto; contain-intrinsic-size:auto 68px; }
+    body:not(.is-playing) .lyrics-container::before,
+    body:not(.is-playing) .lyrics-container::after{ animation-play-state:paused; }
+    body.app-hidden *, body.app-hidden *::before, body.app-hidden *::after{ animation-play-state:paused !important; }
   </style>
 </head>
 <body>
@@ -3841,14 +3847,14 @@
     function setupParticles(){
       const canvas=$('bg-canvas');const ctx=canvas.getContext('2d');
       function resize(){
-        const dpr=window.devicePixelRatio||1;
+        const dpr=Math.min(window.devicePixelRatio||1,1.5);
         canvas.width=window.innerWidth*dpr;
         canvas.height=window.innerHeight*dpr;
         ctx.setTransform(dpr,0,0,dpr,0,0);
       }
       resize();window.addEventListener('resize',resize);
       const parts=[];
-      const N=90;
+      const N=44;
       for(let i=0;i<N;i++){
         parts.push({
           x:Math.random()*window.innerWidth,
@@ -3863,7 +3869,11 @@
       }
       let mouse={x:window.innerWidth/2,y:window.innerHeight/2};
       window.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
-      function tick(){
+      let lastDraw=0;
+      function tick(ts){
+        requestAnimationFrame(tick);
+        if(ts&&ts-lastDraw<33) return;
+        lastDraw=ts||0;
         ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
         const pulse = 1 + audioLevel * 2.2;
         for(const p of parts){
@@ -3897,7 +3907,6 @@
             }
           }
         }
-        requestAnimationFrame(tick);
       }
       tick();
     }
@@ -4407,13 +4416,13 @@
     stage.appendChild(ring);
     var intensity=0, rafId=null;
     function sizeRing(){
-      var s=wrap.offsetWidth+64, dpr=window.devicePixelRatio||1;
+      var s=wrap.offsetWidth+64, dpr=Math.min(window.devicePixelRatio||1,2);
       ring.width=s*dpr; ring.height=s*dpr;
       ring.style.width=s+'px'; ring.style.height=s+'px';
     }
     sizeRing(); window.addEventListener('resize',sizeRing);
     function draw(ts){
-      var dpr=window.devicePixelRatio||1;
+      var dpr=Math.min(window.devicePixelRatio||1,2);
       var ctx=ring.getContext('2d');
       ctx.setTransform(dpr,0,0,dpr,0,0);
       var s=ring.width/dpr, cx=s/2, cy=s/2, base=wrap.offsetWidth/2+7;
@@ -4864,6 +4873,17 @@
           if(sleepTick) clearInterval(sleepTick);
           sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('定时关闭：'+min+' 分钟后停止，最后 20 秒慢慢变小声');
         }
+      });
+    })();
+
+    /* perf v29: gate ambient animation cost on playback/visibility state */
+    (function(){
+      var a=dom.audio; if(!a) return;
+      function on(){ document.body.classList.add('is-playing'); }
+      function off(){ document.body.classList.remove('is-playing'); }
+      a.addEventListener('play',on); a.addEventListener('pause',off); a.addEventListener('ended',off);
+      document.addEventListener('visibilitychange',function(){
+        document.body.classList.toggle('app-hidden', document.hidden);
       });
     })();
   })();

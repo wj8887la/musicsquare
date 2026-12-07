@@ -1697,6 +1697,33 @@
     @media (min-width:861px){
       .utility-row .control-secondary{ position:absolute; right:0; }
     }
+
+    /* ===== Controls v16 (2026-12-07): liquid glass on every round button, larger transport, symmetric rows ===== */
+    .control-main .btn-icon, .control-main .play-btn, #mode-cycle-btn, .utility-row .btn-icon{
+      background:linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+      border:1px solid rgba(255,255,255,.22);
+      -webkit-backdrop-filter:blur(14px) saturate(160%); backdrop-filter:blur(14px) saturate(160%);
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.35), inset 0 -8px 16px rgba(255,255,255,.04), 0 8px 20px rgba(0,0,0,.35);
+      color:#ffffff; border-radius:50%; padding:0;
+      display:inline-flex; align-items:center; justify-content:center;
+      transition:transform .12s ease, opacity .12s ease, background .18s ease;
+    }
+    .control-main .btn-icon:active, .control-main .play-btn:active, #mode-cycle-btn:active, .utility-row .btn-icon:active{
+      transform:scale(.92); opacity:.75;
+    }
+    .control-main{ gap:20px; }
+    .control-main .play-btn{ width:66px; height:66px;
+      background:linear-gradient(145deg, rgba(255,255,255,.24), rgba(255,255,255,.09)); }
+    .control-main .play-btn svg{ width:31px; height:31px; }
+    .control-main .btn-icon{ width:50px; height:50px; }
+    .control-main .btn-icon svg{ width:24px; height:24px; }
+    .utility-row{ gap:18px; }
+    .utility-row .btn-icon{ width:46px; height:46px; }
+    .utility-row .btn-icon svg{ width:21px; height:21px; }
+    #mode-cycle-btn{ width:48px; height:48px; }
+    #mode-cycle-btn svg{ width:23px; height:23px; }
+    #fav-btn.btn-fav-active{ color:#ff5470; }
+    #fav-btn.btn-fav-active svg{ fill:#ff5470; stroke:#ff5470; }
   </style>
 </head>
 <body>

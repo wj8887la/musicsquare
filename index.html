@@ -2410,6 +2410,21 @@
         }
         deduped.push(tr);
       }
+      // v39: relevance ranking — exact/loose title & artist matches float up,
+      // unrelated filler sinks; ties keep the interleaved order (stable).
+      // Lyric searches match nothing by title/artist, so their order is untouched.
+      const kwN=normSongText(state.searchKeyword);
+      if(kwN&&kwN.length>=2){
+        const scored=deduped.map((tr,i)=>{
+          const nt=normSongText(tr.title), na=normSongText(tr.artist);
+          let sc=0;
+          if(nt===kwN)sc+=100; else if(nt.includes(kwN))sc+=60; else if(nt.length>=2&&kwN.includes(nt))sc+=30;
+          if(na===kwN)sc+=90; else if(na.includes(kwN))sc+=50; else if(na.length>=2&&kwN.includes(na))sc+=25;
+          return {tr, i, sc};
+        });
+        scored.sort((a,b)=>(b.sc-a.sc)||(a.i-b.i));
+        return scored.map(x=>x.tr);
+      }
       return deduped;
     }
 

@@ -4596,21 +4596,22 @@
   })();
   </script>
   <script>
-  /* ===== Sync+Stats v20 (2026-12-07): per-user sync spaces (code-gated) + usage beacons ===== */
+  /* ===== Sync+Stats v23 (2026-12-07): per-user sync spaces (code-gated) + usage beacons with source ===== */
   (function(){
     var BASE='https://status.samoye.bond';
     var SKEY='8340b742d6f496df';
     var LIB_KEY='pikachu-music-library-v1', PREF_KEY='pikachu-music-prefs-v1', META='samoye-sync-meta-v1', CODE_KEY='samoye-sync-code';
-    function sendEvent(type,title,artist){
+    function sendEvent(type,title,artist,source){
       try{
         fetch(BASE+'/event',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
-          body:JSON.stringify({type:type,title:title||'',artist:artist||''})}).catch(function(){});
+          body:JSON.stringify({type:type,title:title||'',artist:artist||'',source:source||''})}).catch(function(){});
       }catch(e){}
     }
     function curTrack(){
       var t=((document.getElementById('track-title')||{}).textContent||'').trim();
       var a=(((document.getElementById('track-artist')||{}).textContent||'').split('\u00b7')[0]||'').trim();
-      return {t:t,a:a};
+      var so=((document.getElementById('track-source-pill')||{}).textContent||'').trim();
+      return {t:t,a:a,s:so};
     }
     sendEvent('visit');
     var audio=document.querySelector('audio');
@@ -4620,7 +4621,7 @@
         var c=curTrack(), key=c.t+'|'+c.a, now=Date.now();
         if(key===lastPlayKey&&now-lastPlayAt<5000) return;
         lastPlayKey=key; lastPlayAt=now;
-        if(c.t) sendEvent('play',c.t,c.a);
+        if(c.t) sendEvent('play',c.t,c.a,c.s);
       });
     }
     var mvWrap=document.querySelector('.mv-framewrap');
@@ -4628,7 +4629,7 @@
       var mvSentFor='';
       new MutationObserver(function(){
         var v=mvWrap.querySelector('video');
-        if(v&&v.src&&v.src!==mvSentFor){ mvSentFor=v.src; var c=curTrack(); sendEvent('mv',c.t,c.a); }
+        if(v&&v.src&&v.src!==mvSentFor){ mvSentFor=v.src; var c=curTrack(); sendEvent('mv',c.t,c.a,c.s); }
       }).observe(mvWrap,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});
     }
 

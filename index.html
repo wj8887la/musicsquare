@@ -2061,6 +2061,24 @@
     .app{ min-height:calc(100vh - 16px); min-height:calc(-webkit-fill-available - 16px); min-height:calc(100dvh - 16px); min-height:calc(var(--app-h, 100dvh) - 16px); padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
   }
   body{ min-height:var(--app-h, 100dvh); }
+  /* ===== v58: mobile shell goes fixed — the app frame is pinned to the visual viewport
+     edges and scrolls internally, so the document itself never scrolls and no
+     viewport-measurement error can leave an unpainted strip below the frame ===== */
+  @media (max-width:860px){
+    html, body{ height:100%; overflow:hidden; overscroll-behavior:none; }
+    .app{ position:fixed; inset:8px; height:auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+    .app > *{ flex-shrink:0; }
+    .layout{ flex:none; grid-template-rows:auto auto auto; }
+  }
+  /* ===== v59: quality picker menu ===== */
+  .quality-menu{ position:fixed; z-index:9999; width:184px; padding:8px; border-radius:16px; background:rgba(15,19,31,.94); border:1px solid rgba(255,255,255,.14); -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%); box-shadow:0 18px 44px rgba(0,0,0,.5); opacity:0; transform:translateY(6px) scale(.98); pointer-events:none; transition:opacity .16s ease, transform .16s ease; }
+  .quality-menu.show{ opacity:1; transform:none; pointer-events:auto; }
+  .quality-menu-title{ font-size:12px; color:var(--text-sub); padding:6px 10px 8px; letter-spacing:.06em; }
+  .quality-menu-item{ display:flex; align-items:center; justify-content:space-between; width:100%; padding:11px 12px; border:none; border-radius:10px; background:transparent; color:var(--text-main); font-size:15px; font-family:inherit; cursor:pointer; }
+  .quality-menu-item:active{ background:rgba(255,255,255,.08); }
+  .quality-menu-item .quality-menu-check{ color:#f5c84c; opacity:0; font-size:14px; }
+  .quality-menu-item.active{ background:rgba(245,200,76,.12); }
+  .quality-menu-item.active .quality-menu-check{ opacity:1; }
   </style>
 </head>
 <body>
@@ -2213,7 +2231,7 @@
                 </div>
               </div>
               <div class="quality-row">
-                <button id="quality-cycle-btn" class="quality-cycle-btn ripple-target" type="button" title="音质（点击切换）">无损</button>
+                <button id="quality-cycle-btn" class="quality-cycle-btn ripple-target" type="button" title="音质（点击选择）">无损</button>
               </div>
             </div>
           </div>
@@ -4462,6 +4480,42 @@
       setQualityUI();
     }
 
+    /* v59: quality picker — tap the quality pill to open a selector and jump
+       straight to the wanted quality (one refetch), instead of cycling
+       step-by-step with a refetch on every tap. */
+    var qualityMenuEl=null, qualityMenuOpenedAt=0;
+    function closeQualityMenu(){ if(qualityMenuEl) qualityMenuEl.classList.remove('show'); }
+    function openQualityMenu(anchor){
+      if(!qualityMenuEl){
+        var qlabels={low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
+        qualityMenuEl=document.createElement('div');
+        qualityMenuEl.className='quality-menu';
+        qualityMenuEl.innerHTML='<div class="quality-menu-title">选择音质</div>'+['low','standard','hq','lossless'].map(function(q){
+          return '<button type="button" class="quality-menu-item" data-q="'+q+'"><span>'+qlabels[q]+'</span><span class="quality-menu-check">✓</span></button>';
+        }).join('');
+        document.body.appendChild(qualityMenuEl);
+        qualityMenuEl.querySelectorAll('.quality-menu-item').forEach(function(item){
+          item.addEventListener('click',function(){ setQuality(item.dataset.q); closeQualityMenu(); });
+        });
+        document.addEventListener('pointerdown',function(e){
+          if(qualityMenuEl.classList.contains('show') && !qualityMenuEl.contains(e.target) && !anchor.contains(e.target)) closeQualityMenu();
+        });
+        document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeQualityMenu(); });
+        document.addEventListener('scroll',function(){ if(Date.now()-qualityMenuOpenedAt>350) closeQualityMenu(); },true);
+      }
+      qualityMenuOpenedAt=Date.now();
+      qualityMenuEl.querySelectorAll('.quality-menu-item').forEach(function(item){
+        item.classList.toggle('active',item.dataset.q===state.quality);
+      });
+      var r=anchor.getBoundingClientRect();
+      qualityMenuEl.classList.add('show');
+      var mw=qualityMenuEl.offsetWidth, mh=qualityMenuEl.offsetHeight;
+      var left=Math.min(Math.max(8, r.left + r.width/2 - mw/2), window.innerWidth - mw - 8);
+      var top=r.top - mh - 10; if(top < 8) top=r.bottom + 10;
+      qualityMenuEl.style.left=left+'px';
+      qualityMenuEl.style.top=top+'px';
+    }
+
     function setupEvents(){
       document.querySelectorAll('.lang-btn').forEach(btn=>{
         btn.addEventListener('click',()=>setLanguage(btn.dataset.lang));
@@ -4690,11 +4744,7 @@
       });
       var qCycleBtn=document.getElementById('quality-cycle-btn');
       if(qCycleBtn){
-        qCycleBtn.addEventListener('click',()=>{
-          const qorder=['low','standard','hq','lossless'];
-          const qnext=qorder[(qorder.indexOf(state.quality)+1)%qorder.length];
-          setQuality(qnext);
-        });
+        qCycleBtn.addEventListener('click',()=>{ openQualityMenu(qCycleBtn); });
       }
       setQualityUI();
 

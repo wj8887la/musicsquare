@@ -15,6 +15,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="萨摩耶音乐">
+  <link rel="apple-touch-icon" href="https://music.samoye.bond/apple-touch-icon.png">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="https://music.samoye.bond/splash-828x1792.png">
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -2064,6 +2065,10 @@
   /* ===== v58 REVERTED in v60 (Abe: fixed shell made the frame uglier — double-edged
      look against the launch snapshot). Mobile layout is back to the pre-v58
      document flow; v54/v55/v56 background + viewport measures stay. ===== */
+  /* ===== v61: cold-launch first-paint diet — ambient blur layers stay compositor-invisible
+     until the first cover actually needs them ===== */
+  .amb-layer{ visibility:hidden; }
+  body.has-ambient .amb-layer{ visibility:visible; }
   /* ===== v59: quality picker menu ===== */
   .quality-menu{ position:fixed; z-index:9999; width:184px; padding:8px; border-radius:16px; background:rgba(15,19,31,.94); border:1px solid rgba(255,255,255,.14); -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%); box-shadow:0 18px 44px rgba(0,0,0,.5); opacity:0; transform:translateY(6px) scale(.98); pointer-events:none; transition:opacity .16s ease, transform .16s ease; }
   .quality-menu.show{ opacity:1; transform:none; pointer-events:auto; }
@@ -4254,7 +4259,9 @@
     // ===================== 背景粒子 & 水波纹 =====================
 
     function setupParticles(){
-      const canvas=$('bg-canvas');const ctx=canvas.getContext('2d');
+      const canvas=$('bg-canvas');
+      if(!canvas||getComputedStyle(canvas).display==='none')return; /* v61: theme hides this canvas — don't burn CPU animating an invisible layer */
+      const ctx=canvas.getContext('2d');
       function resize(){
         const dpr=Math.min(window.devicePixelRatio||1,1.5);
         canvas.width=window.innerWidth*dpr;

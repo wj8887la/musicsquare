@@ -4487,6 +4487,7 @@
        step-by-step with a refetch on every tap. */
     var qualityMenuEl=null, qualityMenuOpenedAt=0;
     function closeQualityMenu(){ if(qualityMenuEl) qualityMenuEl.classList.remove('show'); }
+    function toggleQualityMenu(anchor){ if(qualityMenuEl && qualityMenuEl.classList.contains('show')) closeQualityMenu(); else openQualityMenu(anchor); }
     function openQualityMenu(anchor){
       if(!qualityMenuEl){
         var qlabels={low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
@@ -4746,7 +4747,7 @@
       });
       var qCycleBtn=document.getElementById('quality-cycle-btn');
       if(qCycleBtn){
-        qCycleBtn.addEventListener('click',()=>{ openQualityMenu(qCycleBtn); });
+        qCycleBtn.addEventListener('click',()=>{ toggleQualityMenu(qCycleBtn); });
       }
       setQualityUI();
 

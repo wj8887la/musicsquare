@@ -5442,5 +5442,37 @@
     window.addEventListener('load', function(){ sync(); setTimeout(sync, 400); });
   })();
 </script>
+
+<script>
+  /* v62 TEMP diagnostic (auto-expires after 3 launches, remove after): print the
+     cold-launch viewport readings on screen so Abe can screenshot cold vs warm
+     and we can see whether iOS gives the cold webview a short innerHeight. */
+  (function(){
+    try{
+      var left = parseInt(localStorage.getItem('samoye-diag-left') || '3', 10);
+      if (isNaN(left)) left = 3;
+      if (left <= 0) return;
+      localStorage.setItem('samoye-diag-left', String(left - 1));
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;top:54px;left:8px;z-index:99999;background:rgba(0,0,0,.85);color:#7CFC90;font:11px/1.55 monospace;padding:8px 10px;border-radius:8px;pointer-events:none;white-space:pre;';
+      function render(){
+        var app = document.querySelector('.app');
+        var r = app ? app.getBoundingClientRect() : { bottom: 0, top: 0 };
+        var vv = window.visualViewport;
+        box.textContent = 'inner=' + window.innerWidth + 'x' + window.innerHeight
+          + '\nscreen=' + screen.width + 'x' + screen.height
+          + '\ndpr=' + window.devicePixelRatio
+          + '\nvisVp=' + (vv ? Math.round(vv.width) + 'x' + Math.round(vv.height) + ' s=' + vv.scale : 'n/a')
+          + '\nappTop=' + Math.round(r.top) + ' appBottom=' + Math.round(r.bottom)
+          + '\ndocH=' + document.documentElement.scrollHeight
+          + '\nlaunches-left=' + left;
+      }
+      document.body.appendChild(box);
+      render();
+      setTimeout(render, 600); setTimeout(render, 1600); setTimeout(render, 3200);
+      setTimeout(function(){ if (box.parentNode) box.remove(); }, 15000);
+    }catch(e){}
+  })();
+</script>
 </body>
 </html>

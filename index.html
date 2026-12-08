@@ -2508,6 +2508,7 @@
         toastImportJoox:"JOOX 歌单暂时还不支持导入",
         toastImportEmpty:"没读到歌曲，歌单可能是空的或链接已失效",
         toastImportGated:"这个歌单未公开或需要登录，读不到（「我喜欢的音乐」类歌单就是这样）。复制到一个新建的公开歌单再导入就行",
+        toastImportDuplicate:"这个歌单已经导入过了，不重复导入",
         toastImported:"已导入 {n} 首",
         toastImportPartial:"已导入 {x}/{y} 首",
         toastImportCapped:"歌单太长，只导入前 {n} 首",
@@ -2608,6 +2609,7 @@
         toastImportJoox:"JOOX playlists are not supported yet",
         toastImportEmpty:"No songs found — the playlist may be empty or the link expired",
         toastImportGated:"This playlist is not publicly readable (Liked Songs collections work this way). Copy it into a new public playlist and import that instead",
+        toastImportDuplicate:"This playlist was already imported — skipping",
         toastImported:"Imported {n} tracks",
         toastImportPartial:"Imported {x} of {y} tracks",
         toastImportCapped:"Playlist too long — imported the first {n}",
@@ -2847,6 +2849,7 @@
         playlists:state.playlists.map(pl=>({
           id:pl.id,
           name:pl.name,
+          sourceRef:pl.sourceRef||undefined,
           tracks:(pl.tracks||[]).map(serializeTrack).filter(Boolean)
         }))
       };
@@ -2880,6 +2883,7 @@
           ? data.playlists.map((pl,idx)=>({
               id:pl.id || ('pl-cached-'+idx+'-'+Date.now()),
               name:pl.name || (state.language==='zh'?'未命名歌单':'Untitled Playlist'),
+              sourceRef:pl.sourceRef || null,
               tracks:Array.isArray(pl.tracks) ? pl.tracks.map(deserializeTrack).filter(Boolean) : []
             }))
           : [];
@@ -4568,9 +4572,11 @@
         const fallbackName=parsed.source==='netease'?(en?'NetEase import':'网易云导入歌单')
           : parsed.source==='qq'?(en?'QQ Music import':'QQ音乐导入歌单')
           : (en?'Kuwo import':'酷我导入歌单');
+        const ref=parsed.source+':'+parsed.id;
+        if(state.playlists.some(p=>p.sourceRef===ref)){ showToast(t('toastImportDuplicate')); return; }
         const name=((result.name||'').trim()||parsed.name||fallbackName).slice(0,60);
         const id='pl-'+Date.now()+'-'+Math.random().toString(16).slice(2);
-        const pl={id,name,tracks};
+        const pl={id,name,tracks,sourceRef:ref};
         state.playlists.push(pl);
         state.playContext.playlistId=id;
         renderPlaylistOptions();

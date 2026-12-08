@@ -2046,6 +2046,19 @@
     body{ min-height:100dvh; }
     .amb-layer{ top:-60px; bottom:-60px; left:-40px; right:-40px; }
   }
+  /* ===== v55: detail pass 2 — lyrics title wrap, playlist-tab row squeeze, remove button style ===== */
+  .lyrics-title-line{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #playlist-list .track-item > :nth-child(2){ min-width:0; }
+  #playlist-list .track-meta-sub{ overflow:hidden; }
+  #playlist-list .btn-ghost.btn-icon{ background:rgba(255,255,255,.06); color:var(--text-main); border:1px solid rgba(255,255,255,.14); box-shadow:none; }
+  #playlist-list .track-actions{ gap:6px; }
+  #playlist-list .track-actions .btn-icon{ width:34px; height:34px; }
+  /* ===== v55b: iOS viewport adaptation — fill-available chain + safe-area, kill the bottom black strip ===== */
+  html{ height:-webkit-fill-available; }
+  body{ min-height:100vh; min-height:-webkit-fill-available; min-height:100dvh; }
+  @media (max-width:860px){
+    .app{ min-height:calc(100vh - 16px); min-height:calc(-webkit-fill-available - 16px); min-height:calc(100dvh - 16px); padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+  }
   </style>
 </head>
 <body>

@@ -2070,6 +2070,13 @@
      until the first cover actually needs them ===== */
   .amb-layer{ visibility:hidden; }
   body.has-ambient .amb-layer{ visibility:visible; }
+  /* ===== v70 detail pass: player title/artist single-line ellipsis (was: wrap to
+     2 lines + hard clip at 48px); search input may shrink so its text never runs
+     under the search button ===== */
+  .track-text{ min-width:0; }
+  .track-title{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-height:none; }
+  .track-artist{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .search-row .input{ flex:1; min-width:0; }
   /* ===== v59: quality picker menu ===== */
   .quality-menu{ position:fixed; z-index:9999; width:184px; padding:8px; border-radius:16px; background:rgba(15,19,31,.94); border:1px solid rgba(255,255,255,.14); -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%); box-shadow:0 18px 44px rgba(0,0,0,.5); opacity:0; transform:translateY(6px) scale(.98); pointer-events:none; transition:opacity .16s ease, transform .16s ease; }
   .quality-menu.show{ opacity:1; transform:none; pointer-events:auto; }
@@ -2660,6 +2667,11 @@
         : 'e.g. Commute mix / Pokemon list';
       if(dom.playlistSelect) renderPlaylistOptions();
       updatePlaylistInfoLabel();
+      /* v70: keep the JS-rendered surfaces in the chosen language too */
+      var ttEl=document.getElementById('track-title');
+      if(ttEl){ var curT=ttEl.textContent.trim(); if(curT==='暂未选择歌曲'||curT==='No track selected') ttEl.textContent = lang==='en' ? 'No track selected' : '暂未选择歌曲'; }
+      if(typeof setQualityUI==='function') setQualityUI();
+      try{ window.__samoyeLang=lang; window.dispatchEvent(new Event('samoye-lang-change')); }catch(e){}
       savePrefs();
     }
 
@@ -4444,14 +4456,19 @@
       });
     }
 
+    function qualityLabels(){
+      return state.language==='en'
+        ? {low:'Smooth',standard:'Standard',hq:'HQ',lossless:'Lossless'}
+        : {low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
+    }
     function setQualityUI(){
       document.querySelectorAll('.quality-btn').forEach(btn=>{
         btn.classList.toggle('active',btn.dataset.q===state.quality);
       });
       var qbtn=document.getElementById('quality-cycle-btn');
       if(qbtn){
-        var qlabels={low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
-        qbtn.textContent=qlabels[state.quality]||'无损';
+        var qlabels=qualityLabels();
+        qbtn.textContent=qlabels[state.quality]||qlabels.lossless;
         qbtn.dataset.q=state.quality;
       }
     }
@@ -4490,7 +4507,7 @@
     function toggleQualityMenu(anchor){ if(qualityMenuEl && qualityMenuEl.classList.contains('show')) closeQualityMenu(); else openQualityMenu(anchor); }
     function openQualityMenu(anchor){
       if(!qualityMenuEl){
-        var qlabels={low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
+        var qlabels=qualityLabels();
         qualityMenuEl=document.createElement('div');
         qualityMenuEl.className='quality-menu';
         qualityMenuEl.innerHTML='<div class="quality-menu-title">选择音质</div>'+['low','standard','hq','lossless'].map(function(q){
@@ -4507,8 +4524,12 @@
         document.addEventListener('scroll',function(){ if(Date.now()-qualityMenuOpenedAt>350) closeQualityMenu(); },true);
       }
       qualityMenuOpenedAt=Date.now();
+      var qlNow=qualityLabels();
+      var qTitle=qualityMenuEl.querySelector('.quality-menu-title');
+      if(qTitle) qTitle.textContent = state.language==='en' ? 'Select quality' : '选择音质';
       qualityMenuEl.querySelectorAll('.quality-menu-item').forEach(function(item){
         item.classList.toggle('active',item.dataset.q===state.quality);
+        var lab=item.querySelector('span'); if(lab) lab.textContent=qlNow[item.dataset.q];
       });
       var r=anchor.getBoundingClientRect();
       qualityMenuEl.classList.add('show');
@@ -5268,9 +5289,11 @@
       btn.className='mv-pill ripple-target';
       btn.id='sync-code-btn';
       function paint(){
-        btn.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg><span>'+(localStorage.getItem(CODE_KEY)?'同步中':'同步')+'</span>';
+        var en=false; try{ en=(window.__samoyeLang||localStorage.getItem('pikachu-music-lang')||'zh')==='en'; }catch(e){}
+        btn.innerHTML='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.35 10.04A7.49 7.49 0 0 0 12 4C9.11 4 6.6 5.64 5.35 8.04A5.994 5.994 0 0 0 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z"/></svg><span>'+(localStorage.getItem(CODE_KEY)?(en?'Syncing':'同步中'):(en?'Sync':'同步'))+'</span>';
       }
       paint();
+      window.addEventListener('samoye-lang-change', paint);
       btn.addEventListener('click',async function(){
         var cur=localStorage.getItem(CODE_KEY)||'';
         if(!cur){
@@ -5419,7 +5442,7 @@
       if(!hint||!title)return;
       function sync(){
         var t=(title.textContent||'').trim();
-        hint.style.display=(t&&t!=='暂未选择歌曲')?'none':'';
+        hint.style.display=(t&&t!=='暂未选择歌曲'&&t!=='No track selected')?'none':'';
       }
       new MutationObserver(sync).observe(title,{childList:true,characterData:true,subtree:true});
       sync();

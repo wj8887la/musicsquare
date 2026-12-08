@@ -2057,8 +2057,9 @@
   html{ height:-webkit-fill-available; }
   body{ min-height:100vh; min-height:-webkit-fill-available; min-height:100dvh; }
   @media (max-width:860px){
-    .app{ min-height:calc(100vh - 16px); min-height:calc(-webkit-fill-available - 16px); min-height:calc(100dvh - 16px); padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+    .app{ min-height:calc(100vh - 16px); min-height:calc(-webkit-fill-available - 16px); min-height:calc(100dvh - 16px); min-height:calc(var(--app-h, 100dvh) - 16px); padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
   }
+  body{ min-height:var(--app-h, 100dvh); }
   </style>
 </head>
 <body>
@@ -5369,6 +5370,24 @@
       new MutationObserver(sync).observe(title,{childList:true,characterData:true,subtree:true});
       sync();
     }catch(e){}
+  })();
+</script>
+<script>
+  /* v56: standalone cold-launch viewport self-heal — iOS home-screen apps can report a
+     short innerHeight on first launch (bottom black strip until relaunch). Re-measure the
+     real window height as it settles and feed it to the layout via --app-h. */
+  (function(){
+    function sync(){
+      var h = window.innerHeight || 0;
+      if (h > 0) document.documentElement.style.setProperty('--app-h', h + 'px');
+    }
+    sync();
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', function(){ sync(); setTimeout(sync, 80); setTimeout(sync, 350); });
+    window.addEventListener('pageshow', function(){ sync(); setTimeout(sync, 120); setTimeout(sync, 400); setTimeout(sync, 1200); });
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) { sync(); setTimeout(sync, 200); } });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync);
+    window.addEventListener('load', function(){ sync(); setTimeout(sync, 400); });
   })();
 </script>
 </body>

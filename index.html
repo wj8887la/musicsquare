@@ -2036,6 +2036,16 @@
     .utility-row{ gap:10px; flex-wrap:nowrap; }
     .quality-cycle-btn{ padding:0 14px; }
   }
+  /* ===== v54: detail pass — search button squeeze, row source wrap, iOS bottom black strip ===== */
+  #search-btn{ flex:none; white-space:nowrap; }
+  .search-row .input{ min-width:0; }
+  #playlist-list .track-meta-sub > span:last-child{ flex:none; white-space:nowrap; }
+  html{ background-color:#0a0e13; }
+  #bg-canvas{ height:100dvh; }
+  @media (max-width:860px){
+    body{ min-height:100dvh; }
+    .amb-layer{ top:-60px; bottom:-60px; left:-40px; right:-40px; }
+  }
   </style>
 </head>
 <body>

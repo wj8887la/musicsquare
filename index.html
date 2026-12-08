@@ -2379,6 +2379,24 @@
     </div>
   </div>
 
+  <!-- 通用确认弹窗（替代 window.confirm，部分 WebView 会吞掉原生确认框） -->
+  <div id="confirm-modal" class="modal-backdrop">
+    <div class="modal ripple-target">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-title-icon">🗑️</div>
+          <span id="confirm-title">确认</span>
+        </div>
+        <button id="confirm-close" class="modal-close-btn">×</button>
+      </div>
+      <p class="modal-desc" id="confirm-desc"></p>
+      <div class="modal-actions">
+        <button id="confirm-cancel-btn" class="btn btn-ghost ripple-target" data-i18n="modalCancel">取消</button>
+        <button id="confirm-ok-btn" class="btn btn-secondary ripple-target" data-i18n="modalConfirm">确定</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 快捷键说明弹窗 -->
   <div id="shortcut-modal" class="modal-backdrop">
     <div class="modal ripple-target">
@@ -4090,12 +4108,27 @@
       showToast(t('toastAddedToPlaylist'));
     }
 
-    function deleteSelectedPlaylist(){
+    // v78: in-page confirm dialog. window.confirm() is silently swallowed
+    // (returns false, no UI) in some WebView hosts, which made 删除歌单 a
+    // no-op there. askConfirm always renders, in every host.
+    let confirmResolver=null;
+    function askConfirm(title,desc){
+      dom.confirmTitle.textContent=title;
+      dom.confirmDesc.textContent=desc;
+      dom.confirmModal.classList.add('show');
+      return new Promise(resolve=>{ confirmResolver=resolve; });
+    }
+    function settleConfirm(v){
+      dom.confirmModal.classList.remove('show');
+      if(confirmResolver){ const r=confirmResolver; confirmResolver=null; r(v); }
+    }
+
+    async function deleteSelectedPlaylist(){
       const plId=dom.playlistSelect.value;
       if(!plId){showToast(t('toastNeedPlaylistSelected'));return;}
       const idx=state.playlists.findIndex(p=>p.id===plId);
       if(idx<0){showToast(t('toastNeedPlaylistSelected'));return;}
-      if(!window.confirm(t('confirmDeletePlaylist')))return;
+      if(!(await askConfirm(t('deletePlaylist'), t('confirmDeletePlaylist'))))return;
 
       state.playlists.splice(idx,1);
       const next=state.playlists[Math.min(idx,state.playlists.length-1)]||state.playlists[0]||null;
@@ -4110,13 +4143,13 @@
       showToast(t('toastPlaylistDeleted'));
     }
 
-    function removeTrackFromCurrentPlaylist(trackUid){
+    async function removeTrackFromCurrentPlaylist(trackUid){
       const plId=dom.playlistSelect.value;
       const pl=state.playlists.find(p=>p.id===plId);
       if(!pl)return;
       const idx=pl.tracks.findIndex(tk=>tk.uid===trackUid);
       if(idx<0)return;
-      if(!window.confirm(t('confirmRemoveTrack')))return;
+      if(!(await askConfirm(t('removeFromPlaylist'), t('confirmRemoveTrack'))))return;
 
       const removed=pl.tracks.splice(idx,1)[0];
       if(state.playContext.type==='playlist' && state.playContext.playlistId===plId){
@@ -4754,6 +4787,12 @@
       dom.importLinkCloseBtn=$('import-link-close');
       dom.addCurrentBtn=$('add-current-btn');
 
+      dom.confirmModal=$('confirm-modal');
+      dom.confirmTitle=$('confirm-title');
+      dom.confirmDesc=$('confirm-desc');
+      dom.confirmOkBtn=$('confirm-ok-btn');
+      dom.confirmCancelBtn=$('confirm-cancel-btn');
+      dom.confirmCloseBtn=$('confirm-close');
       dom.playlistModal=$('playlist-modal');
       dom.playlistNameInput=$('playlist-name-input');
       dom.playlistConfirmBtn=$('playlist-confirm-btn');
@@ -5062,6 +5101,10 @@
       dom.playlistCancelBtn.addEventListener('click',closePlaylistModal);
       dom.playlistCloseBtn.addEventListener('click',closePlaylistModal);
       dom.playlistModal.addEventListener('click',e=>{if(e.target===dom.playlistModal)closePlaylistModal();});
+      dom.confirmOkBtn.addEventListener('click',()=>settleConfirm(true));
+      dom.confirmCancelBtn.addEventListener('click',()=>settleConfirm(false));
+      dom.confirmCloseBtn.addEventListener('click',()=>settleConfirm(false));
+      dom.confirmModal.addEventListener('click',e=>{if(e.target===dom.confirmModal)settleConfirm(false);});
       dom.playlistSelect.addEventListener('change',()=>{
         state.playContext.playlistId=dom.playlistSelect.value;
         renderPlaylistList();

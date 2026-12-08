@@ -2077,6 +2077,14 @@
   .track-title{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-height:none; }
   .track-artist{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .search-row .input{ flex:1; min-width:0; }
+  /* v71: the nowrap title inflated the min-content of the whole .player-main flex
+     chain, pushing title/progress/transport past the panel's right edge on desktop.
+     Every flex level between the panel and the title must be allowed to shrink. */
+  .player-main{ min-width:0; }
+  .track-title-row{ min-width:0; }
+  .player-controls{ min-width:0; }
+  .progress-row{ min-width:0; }
+  .progress-bar-wrapper{ min-width:0; }
   /* ===== v59: quality picker menu ===== */
   .quality-menu{ position:fixed; z-index:9999; width:184px; padding:8px; border-radius:16px; background:rgba(15,19,31,.94); border:1px solid rgba(255,255,255,.14); -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%); box-shadow:0 18px 44px rgba(0,0,0,.5); opacity:0; transform:translateY(6px) scale(.98); pointer-events:none; transition:opacity .16s ease, transform .16s ease; }
   .quality-menu.show{ opacity:1; transform:none; pointer-events:auto; }

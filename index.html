@@ -2029,6 +2029,13 @@
   /* ===== v52: volume group joins the utility-row flow (was absolutely positioned) ===== */
   .utility-row{ flex-wrap:wrap; }
   .utility-row .control-secondary{ position:static; margin-left:auto; }
+  /* ===== v53: quality is a single cycle pill inside the utility row ===== */
+  .quality-cycle-btn{ height:46px; padding:0 20px; border-radius:999px; border:1px solid rgba(255,255,255,.16); background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04) 55%,rgba(255,255,255,.09)); -webkit-backdrop-filter:blur(14px) saturate(185%) brightness(1.09); backdrop-filter:blur(14px) saturate(185%) brightness(1.09); box-shadow:inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.25); color:var(--text-main); font-size:14px; font-weight:600; letter-spacing:.04em; cursor:pointer; transition:all .18s ease; flex:none; }
+  .quality-cycle-btn:active{ transform:scale(.96); }
+  @media (max-width:860px){
+    .utility-row{ gap:10px; flex-wrap:nowrap; }
+    .quality-cycle-btn{ padding:0 14px; }
+  }
   </style>
 </head>
 <body>
@@ -2181,13 +2188,7 @@
                 </div>
               </div>
               <div class="quality-row">
-                <span class="quality-label">音质</span>
-                <div class="quality-opts">
-                  <button class="quality-btn" data-q="low">流畅</button>
-                  <button class="quality-btn" data-q="standard">标准</button>
-                  <button class="quality-btn" data-q="hq">高品</button>
-                  <button class="quality-btn" data-q="lossless">HiFi 无损</button>
-                </div>
+                <button id="quality-cycle-btn" class="quality-cycle-btn ripple-target" type="button" title="音质（点击切换）">无损</button>
               </div>
             </div>
           </div>
@@ -4402,6 +4403,12 @@
       document.querySelectorAll('.quality-btn').forEach(btn=>{
         btn.classList.toggle('active',btn.dataset.q===state.quality);
       });
+      var qbtn=document.getElementById('quality-cycle-btn');
+      if(qbtn){
+        var qlabels={low:'流畅',standard:'标准',hq:'高品',lossless:'无损'};
+        qbtn.textContent=qlabels[state.quality]||'无损';
+        qbtn.dataset.q=state.quality;
+      }
     }
 
     function setQuality(q){
@@ -4656,6 +4663,14 @@
       document.querySelectorAll('.quality-btn').forEach(btn=>{
         btn.addEventListener('click',()=>{ setQuality(btn.dataset.q); });
       });
+      var qCycleBtn=document.getElementById('quality-cycle-btn');
+      if(qCycleBtn){
+        qCycleBtn.addEventListener('click',()=>{
+          const qorder=['low','standard','hq','lossless'];
+          const qnext=qorder[(qorder.indexOf(state.quality)+1)%qorder.length];
+          setQuality(qnext);
+        });
+      }
       setQualityUI();
 
       document.addEventListener('keydown',e=>{
@@ -4888,6 +4903,10 @@
     util.appendChild(cycle);
     if(dl) util.appendChild(dl);
     if(sleepBtnEl) util.appendChild(sleepBtnEl);
+    var qBtn=document.getElementById('quality-cycle-btn');
+    var qRow=document.querySelector('.quality-row');
+    if(qBtn) util.appendChild(qBtn);
+    if(qRow&&qRow.parentNode) qRow.parentNode.removeChild(qRow);
     if(vol) util.appendChild(vol);
     if(btnRow.parentNode) btnRow.parentNode.removeChild(btnRow);
     syncModeIcon();

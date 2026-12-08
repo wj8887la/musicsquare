@@ -16,7 +16,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0e13">
   <meta name="apple-mobile-web-app-title" content="萨摩耶音乐">
-  <link rel="apple-touch-icon" href="https://music.samoye.bond/apple-touch-icon-v2.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://music.samoye.bond/apple-touch-icon-v2.png">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="https://music.samoye.bond/splash-v2.png">
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -5433,6 +5433,15 @@
   (function(){
     function sync(){
       var h = window.innerHeight || 0;
+      /* v68: on affected iOS versions the standalone layout viewport collapses by the
+         status-bar height (innerHeight/dvh lie), while the physical screen height stays
+         true — GitHub device-verified fixes (pi-web PR #547, elizaOS reclaim) size the
+         shell from the physical height instead. Portrait standalone only. */
+      try {
+        var standalone = (window.navigator.standalone === true) || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        var portrait = window.matchMedia && window.matchMedia('(orientation: portrait)').matches;
+        if (standalone && portrait && window.screen && window.screen.height > h) h = window.screen.height;
+      } catch(e){}
       if (h > 0) document.documentElement.style.setProperty('--app-h', h + 'px');
     }
     sync();

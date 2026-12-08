@@ -2061,15 +2061,9 @@
     .app{ min-height:calc(100vh - 16px); min-height:calc(-webkit-fill-available - 16px); min-height:calc(100dvh - 16px); min-height:calc(var(--app-h, 100dvh) - 16px); padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
   }
   body{ min-height:var(--app-h, 100dvh); }
-  /* ===== v58: mobile shell goes fixed — the app frame is pinned to the visual viewport
-     edges and scrolls internally, so the document itself never scrolls and no
-     viewport-measurement error can leave an unpainted strip below the frame ===== */
-  @media (max-width:860px){
-    html, body{ height:100%; overflow:hidden; overscroll-behavior:none; }
-    .app{ position:fixed; inset:8px; height:auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
-    .app > *{ flex-shrink:0; }
-    .layout{ flex:none; grid-template-rows:auto auto auto; }
-  }
+  /* ===== v58 REVERTED in v60 (Abe: fixed shell made the frame uglier — double-edged
+     look against the launch snapshot). Mobile layout is back to the pre-v58
+     document flow; v54/v55/v56 background + viewport measures stay. ===== */
   /* ===== v59: quality picker menu ===== */
   .quality-menu{ position:fixed; z-index:9999; width:184px; padding:8px; border-radius:16px; background:rgba(15,19,31,.94); border:1px solid rgba(255,255,255,.14); -webkit-backdrop-filter:blur(18px) saturate(160%); backdrop-filter:blur(18px) saturate(160%); box-shadow:0 18px 44px rgba(0,0,0,.5); opacity:0; transform:translateY(6px) scale(.98); pointer-events:none; transition:opacity .16s ease, transform .16s ease; }
   .quality-menu.show{ opacity:1; transform:none; pointer-events:auto; }

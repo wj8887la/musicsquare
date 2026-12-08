@@ -2397,6 +2397,26 @@
     </div>
   </div>
 
+  <!-- 定时关闭弹窗（替代 window.prompt，同 confirm 的理由：部分 WebView 会吞掉原生框） -->
+  <div id="sleep-modal" class="modal-backdrop">
+    <div class="modal ripple-target">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <div class="modal-title-icon">⏰</div>
+          <span>定时关闭</span>
+        </div>
+        <button id="sleep-close" class="modal-close-btn">×</button>
+      </div>
+      <p class="modal-desc">输入分钟数，到点自动停，最后 20 秒慢慢变小声。</p>
+      <input id="sleep-minutes-input" type="number" inputmode="numeric" min="1" placeholder="例如 30" />
+      <div class="modal-actions">
+        <button id="sleep-track-btn" class="btn btn-ghost ripple-target">播完本曲</button>
+        <button id="sleep-cancel-btn" class="btn btn-ghost ripple-target">取消</button>
+        <button id="sleep-ok-btn" class="btn btn-secondary ripple-target">确定</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 快捷键说明弹窗 -->
   <div id="shortcut-modal" class="modal-backdrop">
     <div class="modal ripple-target">
@@ -2509,6 +2529,7 @@
         toastImportEmpty:"没读到歌曲，歌单可能是空的或链接已失效",
         toastImportGated:"这个歌单未公开或需要登录，读不到（「我喜欢的音乐」类歌单就是这样）。复制到一个新建的公开歌单再导入就行",
         toastImportDuplicate:"这个歌单已经导入过了，不重复导入",
+        toastPlaylistNameRequired:"先给歌单起个名字",
         toastImported:"已导入 {n} 首",
         toastImportPartial:"已导入 {x}/{y} 首",
         toastImportCapped:"歌单太长，只导入前 {n} 首",
@@ -2610,6 +2631,7 @@
         toastImportEmpty:"No songs found — the playlist may be empty or the link expired",
         toastImportGated:"This playlist is not publicly readable (Liked Songs collections work this way). Copy it into a new public playlist and import that instead",
         toastImportDuplicate:"This playlist was already imported — skipping",
+        toastPlaylistNameRequired:"Give the playlist a name first",
         toastImported:"Imported {n} tracks",
         toastImportPartial:"Imported {x} of {y} tracks",
         toastImportCapped:"Playlist too long — imported the first {n}",
@@ -4380,7 +4402,7 @@
     }
     function createPlaylist(){
       let name=dom.playlistNameInput.value.trim();
-      if(!name)name=state.language==='zh'?'未命名歌单':'Untitled Playlist';
+      if(!name){ showToast(t('toastPlaylistNameRequired')); dom.playlistNameInput.focus(); return; }
       const id='pl-'+Date.now()+'-'+Math.random().toString(16).slice(2);
       const pl={id,name,tracks:[]};
       state.playlists.push(pl);
@@ -5733,23 +5755,35 @@
           if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
         }
       }
+      // v80: in-page modal instead of window.prompt() — same WebView
+      // swallowing problem that broke playlist delete (v78).
+      var sleepModal=document.getElementById('sleep-modal');
+      var sleepInput=document.getElementById('sleep-minutes-input');
+      function closeSleepModal(){ if(sleepModal)sleepModal.classList.remove('show'); }
+      function armTrack(){
+        sleepMode='track'; sleepBaseVol=null;
+        if(sleepTick) clearInterval(sleepTick);
+        sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('已设：播完当前歌曲停止'); closeSleepModal();
+      }
+      function armMins(min){
+        sleepMode='mins'; sleepBaseVol=audioEl.volume; sleepEndAt=Date.now()+min*60000;
+        if(sleepTick) clearInterval(sleepTick);
+        sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('定时关闭：'+min+' 分钟后停止，最后 20 秒慢慢变小声'); closeSleepModal();
+      }
       sleepBtn.addEventListener('click', function(){
         if(sleepMode){ stopSleep(true); toast('定时关闭已取消'); return; }
-        var v=prompt('定时关闭：输入分钟数（如 30），到点自动停；\n输入 0 = 播完当前这首就停：');
-        if(v===null) return;
-        v=v.trim();
-        if(v==='0'){
-          sleepMode='track'; sleepBaseVol=null;
-          if(sleepTick) clearInterval(sleepTick);
-          sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('已设：播完当前歌曲停止');
-        }else{
-          var min=parseInt(v,10);
-          if(!min||min<1){ toast('没看懂，请输入分钟数'); return; }
-          sleepMode='mins'; sleepBaseVol=audioEl.volume; sleepEndAt=Date.now()+min*60000;
-          if(sleepTick) clearInterval(sleepTick);
-          sleepTick=setInterval(sleepTickFn, 400); paintSleep(); toast('定时关闭：'+min+' 分钟后停止，最后 20 秒慢慢变小声');
-        }
+        if(sleepModal){ sleepInput.value=''; sleepModal.classList.add('show'); setTimeout(function(){ try{sleepInput.focus();}catch(e){} },50); }
       });
+      var sOk=document.getElementById('sleep-ok-btn'), sCancel=document.getElementById('sleep-cancel-btn'), sClose=document.getElementById('sleep-close'), sTrack=document.getElementById('sleep-track-btn');
+      if(sOk) sOk.addEventListener('click', function(){
+        var min=parseInt((sleepInput.value||'').trim(),10);
+        if(!min||min<1){ toast('没看懂，请输入分钟数'); return; }
+        armMins(min);
+      });
+      if(sTrack) sTrack.addEventListener('click', armTrack);
+      if(sCancel) sCancel.addEventListener('click', closeSleepModal);
+      if(sClose) sClose.addEventListener('click', closeSleepModal);
+      if(sleepModal) sleepModal.addEventListener('click', function(e){ if(e.target===sleepModal) closeSleepModal(); });
     })();
 
     /* perf v29: gate ambient animation cost on playback/visibility state */

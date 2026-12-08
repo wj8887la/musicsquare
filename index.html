@@ -3822,6 +3822,7 @@
 
       dom.playerStatus.textContent=t('playerStatusLoading');
       applyUI();
+      markPlayingRows();
 
       state.lyricLines = track.lrc ? parseLRC(track.lrc) : [];
       renderLyrics();
@@ -3865,8 +3866,7 @@
         handlePlayFailure(track);
       }
 
-      renderMiniSearchList();
-      renderPlaylistList();
+      markPlayingRows();
     }
 
     function getActiveList(){
@@ -4107,6 +4107,28 @@
         const base=t('playlistInfoPlaylist');
         dom.playlistInfo.textContent = pl? (base+' · '+pl.name) : base;
       }
+    }
+
+    // v75: light in-place refresh of the playing highlight. playTrack used to
+    // end with full renderPlaylistList()/renderMiniSearchList() rebuilds —
+    // every song tap tore down and rebuilt the whole list DOM and replayed
+    // the row entrance animations, which felt sticky on phones. Toggling the
+    // .playing class on the two affected rows is visually identical.
+    function markPlayingRows(){
+      const curUid=state.currentTrack?state.currentTrack.uid:null;
+      document.querySelectorAll('#playlist-list .track-item.playing').forEach(el=>{
+        const btn=el.querySelector('.row-play-btn');
+        if(!btn||btn.dataset.uid!==curUid) el.classList.remove('playing');
+      });
+      if(curUid){
+        document.querySelectorAll('#playlist-list .row-play-btn').forEach(btn=>{
+          if(btn.dataset.uid===curUid){
+            const row=btn.closest('.track-item');
+            if(row) row.classList.add('playing');
+          }
+        });
+      }
+      updateRowPlayIcons();
     }
 
     function updateRowPlayIcons(){

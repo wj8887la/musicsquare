@@ -1281,7 +1281,7 @@
     .progress-bar-wrapper:hover .progress-handle{ transform:translate(-50%,-50%) scale(1.3); }
     .search-mini-item, .track-item{ animation:itemIn .38s cubic-bezier(.22,.8,.32,1) both; animation-delay:calc(var(--i,0)*28ms); }
     @keyframes itemIn{ from{ opacity:0; transform:translateY(8px);} to{ opacity:1; transform:none;} }
-    .lyrics-inner{ scroll-behavior:smooth; }
+    .lyrics-inner{ scroll-behavior:auto; }
     .lyrics-line{ transition:color .3s ease, transform .3s ease, opacity .3s ease; }
     .lyrics-line.active{ transform:scale(1.04); }
     body.is-searching #search-status{ animation:statusPulse 1.1s ease-in-out infinite; }
@@ -1474,7 +1474,7 @@
     .cover-wrapper{ border-color:rgba(148,184,220,.16); }
 
     /* ===== Design v6 (2026-12-07): Immersive ambience — cover-driven atmosphere ===== */
-    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:blur(46px) saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
+    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
     .app{ position:relative; z-index:1; }
     body.has-ambient .app{ background:rgba(9,12,17,.68); }
     .cover-stage{ position:relative; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
@@ -3382,7 +3382,8 @@
       const url=`https://apicx.asia/api/joox_music?msg=${encodeURIComponent(kw)}&token=${encodeURIComponent(JOOX_TOKEN)}&br=${encodeURIComponent(JOOX_BR)}`;
       let added=0;
       try{
-        const res=await fetch(url);
+        const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),10000);
+        let res; try{ res=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
         const json=await res.json();
         const songs=json && json.code===200 && json.data && Array.isArray(json.data.songs) ? json.data.songs : [];
         songs.slice(0, limit || songs.length).forEach((it, idx)=>{
@@ -3478,6 +3479,17 @@
       dom.searchCount.textContent=state.searchResults.length.toString();
       renderMiniSearchList();
       renderPlaylistList();
+      if(reset && state.searchResults.length){
+        // On phones the results render far below the fold (the player panel
+        // comes first) — bring them to the user instead of making them hunt.
+        requestAnimationFrame(()=>{
+          try{
+            const el=dom.searchMiniList; if(!el)return;
+            const r=el.getBoundingClientRect();
+            if(r.top<0||r.top>window.innerHeight*0.7) el.scrollIntoView({behavior:'smooth', block:'start'});
+          }catch(e){}
+        });
+      }
       if(!state.currentTrack && state.searchResults.length){
         playFromList('results',0);
       }
@@ -3657,7 +3669,8 @@
     async function fetchJooxDetails(track){
       const n=track.jooxIndex || track.displayIndex || 1;
       const url=`https://apicx.asia/api/joox_music?msg=${encodeURIComponent(track.keyword)}&n=${encodeURIComponent(n)}&token=${encodeURIComponent(JOOX_TOKEN)}&br=${encodeURIComponent(JOOX_BR)}`;
-      const res=await fetch(url);
+      const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),9000);
+      let res; try{ res=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
       const j=await res.json();
       if(!j || j.code!==200 || !j.data) throw new Error('joox detail failed');
 
@@ -3704,10 +3717,19 @@
           low:['MP3 128','AAC 96','AAC 48','AAC 192','OGG 192','OGG 320','MP3 320','母带无损','Hi-Res无损','无损FLAC','Atmos全景声']
         };
         const order=orders[state.quality]||orders.lossless;
-        for(const name of order){
-          const u=links[name];
-          if(!u)continue;
-          if(!(await probeJooxAudioUrl(u)))continue;
+        const cands=[];
+        for(const name of order){ const u=links[name]; if(u)cands.push({name:name,u:u}); }
+        if(!cands.length) return {url:null, tag:null, label:null, text:null};
+        // Probe ALL tiers concurrently (serial probing cost up to ~6s per dead
+        // tier and made JOOX starts take 10s+). Preference order still wins:
+        // decide as soon as the best undecided tier is known good, or at the
+        // 3s deadline take the best tier that has answered OK so far.
+        const states=cands.map(function(){ return {done:false, ok:false}; });
+        cands.forEach(function(c, i){
+          probeJooxAudioUrl(c.u).then(function(ok){ states[i]={done:true, ok:!!ok}; }, function(){ states[i]={done:true, ok:false}; });
+        });
+        function tagResult(c){
+          const name=c.name, u=c.u;
           if(/母带|hi-res/i.test(name)){
             return {url:u, tag:'hires', label:'Hi-Res', text:name};
           }
@@ -3721,7 +3743,21 @@
           if(m)return {url:u, tag:m[1]+'k', label:m[1]+'K', text:name};
           return {url:u, tag:null, label:null, text:name};
         }
-        return {url:null, tag:null, label:null, text:null};
+        const deadline=Date.now()+3000;
+        while(true){
+          let chosen=null, allDone=true;
+          for(let i=0;i<cands.length;i++){
+            if(!states[i].done){ allDone=false; break; }
+            if(states[i].ok){ chosen=cands[i]; break; }
+          }
+          if(chosen) return tagResult(chosen);
+          if(allDone) return {url:null, tag:null, label:null, text:null};
+          if(Date.now()>deadline){
+            const anyOk=cands.find(function(c, i){ return states[i].done && states[i].ok; });
+            if(anyOk) return tagResult(anyOk);
+          }
+          await new Promise(function(r){ setTimeout(r, 100); });
+        }
       }
 
       const best=await pickJooxPlayUrl(playLinks);
@@ -3750,7 +3786,9 @@
 
     async function ensureTrackDetails(track){
       if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl) && track.urlAt && (Date.now()-track.urlAt<480000)) return;
-      dom.playerStatus.textContent=t('playerStatusLoading');
+      // Background prefetch of the NEXT track also lands here — it must not
+      // overwrite the status pill of the song that is playing right now.
+      if(state.currentTrack===track) dom.playerStatus.textContent=t('playerStatusLoading');
       if(track.source==='netease') await fetchNeteaseDetails(track);
       else if(track.source==='kuwo') await fetchKuwoDetails(track);
       else if(track.source==='joox') await fetchJooxDetails(track);
@@ -3826,7 +3864,7 @@
       if(act){
         act.classList.add('active');
         const box=dom.lyricsContainer;
-        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'smooth'});
+        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
       }
     }
 
@@ -3977,6 +4015,46 @@
       }catch(e){}
     }
 
+    // Player cover loader: plain <img src> used to fail silently (http mixed
+    // content, hotlink 403s, dead CDNs) and leave a blank disc. Chain:
+    // https-upgraded direct -> the site's own /img proxy -> placeholder.
+    function setPlayerCover(url){
+      const img=dom.coverImg, ph=dom.coverPlaceholder;
+      if(!img||!ph)return;
+      if(!url){ img.removeAttribute('src'); img.style.display='none'; ph.style.display='flex'; return; }
+      const https=String(url).replace(/^http:\/\//i,'https://');
+      let stage=0;
+      img.onerror=function(){
+        if(stage===0){ stage=1; img.src='https://music.samoye.bond/img?u='+encodeURIComponent(url); return; }
+        img.onerror=null; img.removeAttribute('src'); img.style.display='none'; ph.style.display='flex';
+      };
+      img.onload=function(){ img.style.display='block'; ph.style.display='none'; };
+      img.src=https;
+      img.style.display='block'; ph.style.display='none';
+    }
+
+    // The JOOX API returns no cover at all (verified 2026-12-09: neither the
+    // search nor the detail payload has an image field), so JOOX tracks —
+    // and any other coverless track — borrow the cover from NetEase by
+    // title+artist. Non-blocking: playback never waits for this.
+    async function fillMissingCover(track){
+      if(!track||track.cover||track._coverTried)return;
+      track._coverTried=true;
+      try{
+        const kw=((track.title||'')+' '+(track.artist||'')).trim();
+        if(!kw)return;
+        const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),5000);
+        let res; try{ res=await fetch('https://api.qijieya.cn/meting/?type=search&id='+encodeURIComponent(kw)+'&limit=3&server=netease',{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
+        const json=await res.json();
+        if(!Array.isArray(json))return;
+        const hit=json.find(x=>x&&x.pic);
+        if(hit&&hit.pic){
+          track.cover=hit.pic;
+          if(state.currentTrack===track){ setPlayerCover(track.cover); updateMediaSession(track); }
+        }
+      }catch(e){}
+    }
+
     function restoreLastSession(prefs){
       if(!prefs||!prefs.lastTrack)return;
       try{
@@ -3985,11 +4063,7 @@
         if(prefs.lastContext)state.playContext=prefs.lastContext;
         dom.trackTitle.textContent=track.title||'';
         dom.trackArtist.textContent=track.artist||'';
-        if(track.cover){
-          dom.coverImg.src=track.cover;
-          dom.coverImg.style.display='block';
-          dom.coverPlaceholder.style.display='none';
-        }
+        setPlayerCover(track.cover);
         state.lyricLines=track.lrc?parseLRC(track.lrc):[];
         renderLyrics();
         updateMainFavButton();
@@ -4032,14 +4106,7 @@
           dom.trackQualityPill.style.display = 'none';
         }
 
-        if(track.cover){
-          dom.coverImg.src=track.cover;
-          dom.coverImg.style.display='block';
-          dom.coverPlaceholder.style.display='none';
-        }else{
-          dom.coverImg.style.display='none';
-          dom.coverPlaceholder.style.display='flex';
-        }
+        setPlayerCover(track.cover);
       };
 
       dom.playerStatus.textContent=t('playerStatusLoading');
@@ -4051,10 +4118,13 @@
       updateMainFavButton();
 
       try{
-        if(track.audioUrl && track.urlAt && (Date.now()-track.urlAt<480000)){
-          // Fast path (v30): a fresh prefetched URL starts immediately, in the
-          // same task as the 'ended' event. iOS suspends background pages, so
-          // any network wait before play() can stall auto-advance for good.
+        if(track.audioUrl){
+          // Fast path (v30, widened): ANY resolved URL starts immediately, in
+          // the same task as the 'ended' event — even a stale one. iOS
+          // suspends background pages, so any network wait before play() can
+          // stall auto-advance for good; a stale URL that turns out dead
+          // surfaces via the audio error event -> handlePlayFailure, while a
+          // background details refresh (below) quietly re-resolves it.
           dom.audio.src=track.audioUrl;
           const pr=dom.audio.play();
           if(pr&&pr.catch)pr.catch(()=>{});
@@ -4088,6 +4158,7 @@
         handlePlayFailure(track);
       }
 
+      if(!track.cover) fillMissingCover(track);
       markPlayingRows();
     }
 
@@ -5097,7 +5168,10 @@
         const cur=dom.audio.currentTime||0, dur=dom.audio.duration||0;
         if(state.isPlaying&&!dom.audio.paused){
           const nowMs=Date.now();
-          if(!state.lastPrefetchAt||nowMs-state.lastPrefetchAt>180000){ state.lastPrefetchAt=nowMs; prefetchNext(); }
+          const nearEnd=dur>0&&(dur-cur)<20;
+          // Near the track end the next song MUST already be resolved: in the
+          // background there is no second chance to fetch it.
+          if(!state.lastPrefetchAt||nowMs-state.lastPrefetchAt>(nearEnd?10000:180000)){ state.lastPrefetchAt=nowMs; prefetchNext(); }
         }
         if(!seeking){
           dom.currentTime.textContent=formatTime(cur);
@@ -5113,9 +5187,22 @@
         audioLevel = 0.3 + 0.7 * intensity * (dom.audio.volume || 1);
         updateLyricsHighlight(cur);
       });
+      // Frame-rate lyric sync: timeupdate fires only ~4x/s, which made the
+      // highlight trail the music audibly. This rAF loop is ~free per frame
+      // (updateLyricsHighlight early-exits while the line is unchanged).
+      let lyricRaf=0;
+      const lyricTick=()=>{
+        lyricRaf=0;
+        if(dom.audio.paused||dom.audio.ended)return;
+        updateLyricsHighlight(dom.audio.currentTime||0);
+        lyricRaf=requestAnimationFrame(lyricTick);
+      };
+      dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
+      dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('play',()=>{
         dom.coverImg.classList.add('is-spinning');
         state.isPlaying=true;
+        setTimeout(()=>{ try{ prefetchNext(); }catch(e){} },300);
         try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -5345,12 +5432,26 @@
     var ambB=document.createElement('div'); ambB.className='amb-layer';
     document.body.appendChild(ambA); document.body.appendChild(ambB);
     var ambFront=ambA, ambBack=ambB, lastUrl='';
-    function setAmbient(url){
-      if(!url||url===lastUrl) return; lastUrl=url;
-      ambBack.style.backgroundImage='url("'+url.replace(/"/g,'%22')+'")';
+    function applyAmb(bg){
+      ambBack.style.backgroundImage='url("'+bg.replace(/"/g,'%22')+'")';
       ambBack.style.opacity='1'; ambFront.style.opacity='0';
       var t=ambFront; ambFront=ambBack; ambBack=t;
       document.body.classList.add('has-ambient');
+    }
+    function thumbFrom(image){
+      var c=document.createElement('canvas'); c.width=32; c.height=32;
+      c.getContext('2d').drawImage(image,0,0,32,32);
+      return c.toDataURL('image/jpeg',0.85);
+    }
+    // Perf: a full-screen 46px CSS blur repainted on every scroll/frame and
+    // was the main source of page jank on phones. A 32x32 thumbnail of the
+    // cover, upscaled by the GPU, looks the same and costs nothing.
+    function setAmbient(url){
+      if(!url||url===lastUrl) return; lastUrl=url;
+      try{ applyAmb(thumbFrom(img)); return; }catch(e){ /* tainted canvas: proxy path */ }
+      var im=new Image(); im.crossOrigin='anonymous';
+      im.onload=function(){ try{ applyAmb(thumbFrom(im)); }catch(e){} };
+      im.src='https://music.samoye.bond/img?u='+encodeURIComponent(url);
     }
 
     /* dominant cover color -> accent (guarded: tainted canvas keeps theme) */
@@ -5405,18 +5506,23 @@
     stage.appendChild(wrap);
     var ring=document.createElement('canvas'); ring.id='spec-ring';
     stage.appendChild(ring);
-    var intensity=0, rafId=null;
+    var intensity=0, rafId=null, ringBase=0, lastDrawTs=0;
     function sizeRing(){
       var s=wrap.offsetWidth+64, dpr=Math.min(window.devicePixelRatio||1,2);
       ring.width=s*dpr; ring.height=s*dpr;
       ring.style.width=s+'px'; ring.style.height=s+'px';
+      ringBase=wrap.offsetWidth/2+7;
     }
     sizeRing(); window.addEventListener('resize',sizeRing);
     function draw(ts){
+      // ~30fps is plenty for this decorative ring; offsetWidth was also
+      // being read every frame (layout thrash) — it is cached in sizeRing.
+      if(ts&&lastDrawTs&&ts-lastDrawTs<33){ rafId=requestAnimationFrame(draw); return; }
+      lastDrawTs=ts||0;
       var dpr=Math.min(window.devicePixelRatio||1,2);
       var ctx=ring.getContext('2d');
       ctx.setTransform(dpr,0,0,dpr,0,0);
-      var s=ring.width/dpr, cx=s/2, cy=s/2, base=wrap.offsetWidth/2+7;
+      var s=ring.width/dpr, cx=s/2, cy=s/2, base=ringBase||(wrap.offsetWidth/2+7);
       ctx.clearRect(0,0,s,s);
       var playing=!audio.paused&&!audio.ended;
       intensity+=((playing?1:0)-intensity)*0.045;
@@ -6466,7 +6572,7 @@
         for(var i=0;i<kids.length;i++){ kids[i].classList.toggle('active',i===actIdx); }
         if(allowScroll&&actIdx>=0&&kids[actIdx]&&Date.now()-lastUserScroll>4000){
           var target=kids[actIdx].offsetTop-lfScroll.clientHeight/2+kids[actIdx].clientHeight/2;
-          lfScroll.scrollTo({top:Math.max(0,target),behavior:'smooth'});
+          lfScroll.scrollTo({top:Math.max(0,target),behavior:'auto'});
         }
       }
       function openFull(){
@@ -6535,6 +6641,24 @@
       document.addEventListener('visibilitychange',function(){
         document.body.classList.toggle('app-hidden', document.hidden);
       });
+    })();
+
+    /* Scroll-vs-tap guard: a scroll gesture that ends on a list row must not
+       trigger the row (the classic mis-tap: you swipe the song list and the
+       song under your finger starts playing). A real tap moves <12px. */
+    (function(){
+      var sx=0, sy=0, armed=false, suppressUntil=0;
+      document.addEventListener('pointerdown',function(e){
+        armed=!!(e.target.closest && e.target.closest('.playlist-list, .search-results-mini, #lf-scroll, .lyrics-container'));
+        if(armed){ sx=e.clientX; sy=e.clientY; }
+      },{passive:true});
+      document.addEventListener('pointerup',function(e){
+        if(armed && (Math.abs(e.clientX-sx)>12 || Math.abs(e.clientY-sy)>12)) suppressUntil=Date.now()+450;
+        armed=false;
+      },{passive:true});
+      document.addEventListener('click',function(e){
+        if(Date.now()<suppressUntil){ e.stopPropagation(); e.preventDefault(); suppressUntil=0; }
+      },true);
     })();
   })();
   </script>
@@ -6672,6 +6796,8 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .lf-line.active{ background:none !important; -webkit-text-fill-color:#fff !important; color:#fff !important; }
 .lossless-pill{ border-radius:999px !important; }
 .lf-head .lyrics-share-btn{ border-radius:999px !important; }
+/* momentum scrolling inside the list panes (was missing: lists felt sticky) */
+.playlist-list, .search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; }
 </style>
 </body>
 </html>

@@ -6894,8 +6894,13 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   /* ---------- capsule mini player + 2-tab bar ---------- */
   #shell-dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:900;padding-bottom:env(safe-area-inset-bottom);background:linear-gradient(to top,rgba(10,10,12,.97) 62%,rgba(10,10,12,0))}
   #mini-player{display:flex;align-items:center;gap:10px;margin:0 10px;background:rgba(44,44,48,.96);border-radius:999px;padding:6px 14px 6px 6px;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.45)}
-  #mp-disc{width:44px;height:44px;border-radius:50%;background:#101012;border:2px solid #000;flex:0 0 auto;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  #mp-disc{width:46px;height:46px;border-radius:50%;background:#101012;border:7px solid #0a0a0c;box-shadow:0 0 0 1px rgba(255,255,255,.07);flex:0 0 auto;overflow:hidden;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
   #mp-disc img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+  #mp-song{color:#fff;font-weight:600}
+  #mp-dash{color:#8e8e93}
+  #mp-artist{color:#8e8e93;font-size:13px}
+  #mp-play{background:rgba(255,255,255,.15);border:none}
+  #mp-play svg{fill:#fa2d48;width:17px;height:17px}
   #mp-disc.spinning{animation:mp-spin 16s linear infinite}
   @keyframes mp-spin{to{transform:rotate(360deg)}}
   #mp-title{flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6919,9 +6924,13 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   .fs-cover-wrap{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0}
   #fs-cover{width:min(76vw,340px);height:min(76vw,340px);border-radius:50%;object-fit:cover;background:#1c1c1e;box-shadow:0 24px 60px rgba(0,0,0,.55)}
   #fs-cover.spinning{animation:mp-spin 24s linear infinite}
-  .fs-meta{text-align:center;margin-top:6px}
-  #fs-title{font-size:20px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  #fs-artist{font-size:14px;color:#98989f;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fs-titlerow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px}
+  .fs-titlebox{flex:1 1 auto;min-width:0}
+  #fs-title{font-size:20px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+  #fs-artist{font-size:14px;color:#98989f;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+  .fs-fav-btn{width:42px;height:42px;border:none;background:transparent;color:#d1d1d6;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
+  .fs-fav-btn svg{width:25px;height:25px;fill:currentColor}
+  .fs-fav-btn.on{color:#fa2d48}
   #fs-seek{height:26px;display:flex;align-items:center;cursor:pointer;margin-top:14px}
   #fs-seek-track{position:relative;flex:1;height:4.5px;border-radius:999px;background:rgba(255,255,255,.18)}
   #fs-seek-fill{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:999px;background:#fff}
@@ -6932,13 +6941,17 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   .fs-side-btn svg{width:34px;height:34px;fill:currentColor}
   #fs-play{width:68px;height:68px;border-radius:50%;border:none;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}
   #fs-play svg{width:30px;height:30px;fill:currentColor}
-  .fs-actions{display:flex;justify-content:space-between;margin-top:16px;padding:0 2px}
+  .fs-actions{display:flex;justify-content:space-around;margin-top:16px;padding:0 2px}
   .fs-act{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:#d1d1d6;font-size:10.5px;cursor:pointer;min-width:52px}
   .fs-act svg{width:22px;height:22px;fill:currentColor}
   .fs-act.on{color:#fa2d48}
 }
 </style>
 <script id="app-shell-script">
+/* App shell UI adapted from open-source mainstream players:
+   - AlgerMusicPlayer by algerkong (MIT License) - mobile play bar & fullscreen player
+   - lx-music-mobile by lyswhut (Apache License 2.0) - mobile list layout
+   Full notices in the project NOTES.md. Playback engine stays MusicSquare's own. */
 (function(){
   var $=function(id){return document.getElementById(id);};
   var audio=$('audio');
@@ -7080,7 +7093,7 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 
   /* ---------------- dock: capsule + tabs ---------------- */
   var dock=document.createElement('div'); dock.id='shell-dock';
-  dock.innerHTML='<div id="mini-player"><span id="mp-disc"><img id="mp-cover" alt=""></span><span id="mp-title">萨摩耶音乐站</span>'
+  dock.innerHTML='<div id="mini-player"><span id="mp-disc"><img id="mp-cover" alt=""></span><span id="mp-title"><span id="mp-song">萨摩耶音乐站</span><span id="mp-dash"></span><span id="mp-artist"></span></span>'
     +'<button class="mp-btn" id="mp-play" aria-label="播放或暂停">'+svg('play')+'</button>'
     +'<button class="mp-btn plain" id="mp-queue" aria-label="播放列表">'+svg('queue')+'</button></div>'
     +'<nav id="tab-bar"><button class="tab-btn on" data-go="search">'+svg('search')+'<span>搜索</span></button>'
@@ -7114,7 +7127,7 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   function syncMeta(){
     var t=$('track-title'),a=$('track-artist');
     var title=t?t.textContent.trim():'', artist=a?a.textContent.trim():'';
-    if(title)mpTitle.textContent=title+(artist?' - '+artist:'');
+    if(title){ var ms=$('mp-song'),md=$('mp-dash'),ma=$('mp-artist'); if(ms)ms.textContent=title; if(md)md.textContent=artist?' - ':''; if(ma)ma.textContent=artist; }
     var ci=$('cover-img');
     if(ci&&ci.getAttribute('src')&&getComputedStyle(ci).display!=='none')mpCover.src=ci.src;
     else mpCover.src=useUri?FALLBACK_URI:FALLBACK;
@@ -7133,12 +7146,11 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   var fs=document.createElement('div'); fs.id='fs-player';
   fs.innerHTML='<div class="fs-top"><button class="fs-icon-btn" id="fs-close">'+svg('chevD')+'</button><span class="fs-now">正在播放</span><span style="width:38px"></span></div>'
     +'<div class="fs-cover-wrap"><img id="fs-cover" alt=""></div>'
-    +'<div class="fs-meta"><div id="fs-title">萨摩耶音乐站</div><div id="fs-artist"></div></div>'
+    +'<div class="fs-titlerow"><div class="fs-titlebox"><div id="fs-title">萨摩耶音乐站</div><div id="fs-artist"></div></div><button class="fs-fav-btn" id="fs-fav" aria-label="收藏">'+svg('heart')+'</button></div>'
     +'<div id="fs-seek"><div id="fs-seek-track"><div id="fs-seek-fill"></div><div id="fs-seek-dot"></div></div></div>'
     +'<div class="fs-times"><span id="fs-cur">0:00</span><span id="fs-dur">0:00</span></div>'
     +'<div class="fs-controls"><button class="fs-side-btn" id="fs-prev">'+svg('prev')+'</button><button id="fs-play">'+svg('play')+'</button><button class="fs-side-btn" id="fs-next">'+svg('next')+'</button></div>'
     +'<div class="fs-actions">'
-    +'<button class="fs-act" id="fs-fav">'+svg('heart')+'<span>收藏</span></button>'
     +'<button class="fs-act" id="fs-mode">'+svg('repeat')+'<span id="fs-mode-label">列表循环</span></button>'
     +'<button class="fs-act" id="fs-quality">'+svg('chart')+'<span id="fs-quality-label">音质</span></button>'
     +'<button class="fs-act" id="fs-sleep">'+svg('moon')+'<span>睡眠定时</span></button>'
@@ -7176,7 +7188,18 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
     fs.style.transform='';
     if(fsTimer){ clearInterval(fsTimer); fsTimer=null; }
   }
-  $('mini-player').addEventListener('click',function(){ openFs(); });
+  var swipeSwallow=false, swX=null, swY=null;
+  var mpEl=$('mini-player');
+  mpEl.addEventListener('touchstart',function(e){ swX=e.touches[0].clientX; swY=e.touches[0].clientY; },{passive:true});
+  mpEl.addEventListener('touchend',function(e){
+    if(swX==null)return;
+    var dx=e.changedTouches[0].clientX-swX, dy=e.changedTouches[0].clientY-swY; swX=null;
+    if(Math.abs(dx)>=48&&Math.abs(dy)<=36){
+      swipeSwallow=true; setTimeout(function(){ swipeSwallow=false; },350);
+      var b=$(dx<0?'next-btn':'prev-btn'); if(b)b.click();
+    }
+  });
+  mpEl.addEventListener('click',function(){ if(swipeSwallow)return; openFs(); });
   $('fs-close').addEventListener('click',closeFs);
   $('fs-play').addEventListener('click',function(){ var b=$('play-btn'); if(b)b.click(); setTimeout(syncPlayIcon,60); });
   $('fs-prev').addEventListener('click',function(){ var b=$('prev-btn'); if(b)b.click(); });

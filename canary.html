@@ -2290,13 +2290,13 @@
 
         <div id="lyrics-full" class="lyrics-full" aria-hidden="true">
           <div class="lf-head">
+            <div class="lf-grab"><span></span></div>
             <div class="lf-meta">
               <div id="lf-title" class="lf-title"></div>
               <div id="lf-artist" class="lf-artist"></div>
             </div>
             <div class="lf-actions">
               <button id="share-btn" class="lyrics-share-btn ripple-target" type="button" title="分享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.3 10.8 15.2 7M8.3 13.2 15.2 17"/></svg><span>分享卡片</span></button>
-              <button id="lf-close" class="lf-close" type="button" title="关闭">✕</button>
             </div>
           </div>
           <div id="lf-scroll" class="lf-scroll">
@@ -2441,13 +2441,13 @@
     .lyrics-share-btn:active{transform:scale(.96)}
     .lyrics-full{position:fixed;inset:0;z-index:1200;display:none;flex-direction:column;background:radial-gradient(circle at 50% -10%,rgba(64,90,160,.35),transparent 55%),radial-gradient(circle at 85% 110%,rgba(150,80,160,.22),transparent 50%),rgba(6,8,20,.97);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
     .lyrics-full.show{display:flex}
-    .lf-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(14px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid rgba(255,255,255,.08)}
+    .lf-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(22px + env(safe-area-inset-top)) 18px 12px;border-bottom:1px solid rgba(255,255,255,.08);cursor:pointer}
+    .lf-grab{position:absolute;top:8px;left:50%;transform:translateX(-50%)}
+    .lf-grab span{display:block;width:42px;height:4.5px;border-radius:99px;background:rgba(255,255,255,.30)}
     .lf-meta{min-width:0}
     .lf-title{font-size:17px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .lf-artist{font-size:13px;color:rgba(207,224,255,.65);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .lf-actions{display:flex;align-items:center;gap:10px;flex:none}
-    .lf-close{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#fff;font-size:16px;cursor:pointer}
-    .lf-close:active{transform:scale(.94)}
     .lf-scroll{flex:1;overflow-y:auto;padding:34vh 26px 38vh;scroll-behavior:smooth}
     .lf-inner{max-width:760px;margin:0 auto;text-align:center}
     .lf-line{font-size:21px;line-height:1.5;color:rgba(210,220,245,.5);margin:17px 0;transition:color .25s ease,transform .25s ease,font-size .25s ease;letter-spacing:.03em}
@@ -6400,16 +6400,46 @@
         open=true;
         document.body.style.overflow='hidden';
         setTimeout(function(){ syncActive(true); },60);
+        if(!openFull._hinted){ openFull._hinted=true; setTimeout(function(){ toast('全屏歌词：下拉或点顶部可关闭'); },400); }
       }
       function closeFull(){
         full.classList.remove('show');
         full.setAttribute('aria-hidden','true');
+        full.style.transform='';
         open=false;
         document.body.style.overflow='';
       }
       cont.addEventListener('click',openFull);
-      document.getElementById('lf-close').addEventListener('click',closeFull);
+      var head=full.querySelector('.lf-head');
+      head.addEventListener('click',function(e){ if(e.target.closest('#share-btn')) return; closeFull(); });
       document.addEventListener('keydown',function(e){ if(open&&e.key==='Escape') closeFull(); });
+      // hidden close: pull down (from the header, or from the top of the lyric scroll) to dismiss
+      var pullStartY=null, pulling=false, pullAtTop=false;
+      full.addEventListener('touchstart',function(e){
+        if(!open||e.target.closest('#share-btn')){ pullStartY=null; return; }
+        pullStartY=e.touches[0].clientY; pulling=false;
+        pullAtTop=lfScroll.scrollTop<=8;
+      },{passive:true});
+      full.addEventListener('touchmove',function(e){
+        if(pullStartY===null||!open) return;
+        var dy=e.touches[0].clientY-pullStartY;
+        var inHead=!!e.target.closest('.lf-head');
+        if(dy>0&&(inHead||pullAtTop)){
+          pulling=true;
+          full.style.transition='none';
+          full.style.transform='translateY('+(dy*0.55)+'px)';
+        }
+      },{passive:true});
+      full.addEventListener('touchend',function(){
+        if(pullStartY===null) return;
+        var m=/translateY\(([-\d.]+)px\)/.exec(full.style.transform||'');
+        var dy=m?parseFloat(m[1]):0;
+        full.style.transition='transform .22s ease';
+        full.style.transform='';
+        if(pulling&&dy>52) closeFull();
+        setTimeout(function(){ full.style.transition=''; },240);
+        pullStartY=null; pulling=false;
+      });
       lfScroll.addEventListener('wheel',function(){ lastUserScroll=Date.now(); },{passive:true});
       lfScroll.addEventListener('touchmove',function(){ lastUserScroll=Date.now(); },{passive:true});
       var mo=new MutationObserver(function(){ if(open) syncActive(true); });

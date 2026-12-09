@@ -5333,7 +5333,8 @@
                  intentionalClose:false, applyingPick:false, hostAway:false, connState:'off',
                  backoff:0, reconnectTimer:null, lastCover:'', autoOpen:false,
                  serverOffset:0, pingAt:0, pendingShared:null, sharedTimer:null, joinTimer:null,
-                 tab:'chat', canvasPrev:undefined, _pTitle:null, _pArtist:null, _pIcon:null, _pSec:-1 };
+                 tab:'chat', canvasPrev:undefined, _pTitle:null, _pArtist:null, _pIcon:null, _pSec:-1,
+                 prefetched:{}, resolving:{}, queued:null, queueSentFor:null };
     const LT_SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAANAAAF/gAvLy8vLy8vQUFBQUFBQUFSUlJSUlJSUmNjY2NjY2N1dXV1dXV1dYaGhoaGhoaGl5eXl5eXl6mpqampqampurq6urq6urrLy8vLy8vL3d3d3d3d3d3u7u7u7u7u7v////////8AAAAATGF2YzYyLjI4AAAAAAAAAAAAAAAAJASSAAAAAAAABf5Vs5qDAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMQpg8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxFMDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDEfIPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMSmA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxM+DwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
     function ltServerNow(){ return Date.now() + (lt.serverOffset || 0); }
     function ltExpected(m){
@@ -5384,11 +5385,14 @@
     }
     function ltStatusText(){
       if(!lt.role && !lt.code) return '';
-      if(lt.connState==='connecting') return '正在连接…';
-      if(lt.connState!=='on') return '连接已断开，正在重连…';
-      if(lt.role==='guest' && lt.hostAway) return '房主暂时离开，等待重连…';
-      if(lt.role==='host') return '你是房主 · ' + lt.peers + ' 人在听';
-      return '跟随房主中 · ' + lt.peers + ' 人在听';
+      let s;
+      if(lt.connState==='connecting') s = '正在连接…';
+      else if(lt.connState!=='on') s = '连接已断开，正在重连…';
+      else if(lt.role==='guest' && lt.hostAway) s = '房主暂时离开，等待重连…';
+      else if(lt.role==='host') s = '你是房主 · ' + lt.peers + ' 人在听';
+      else s = '跟随房主中 · ' + lt.peers + ' 人在听';
+      if(lt.queued && lt.queued.title && lt.connState==='on') s += ' · 下一首《' + lt.queued.title + '》';
+      return s;
     }
     function ltPaintAll(){
       if(ltBar){
@@ -5512,7 +5516,10 @@
         lt.lastCover = src;
         cover.dataset.raw = src;
         cover.dataset.stage = '0';
+        cover.style.opacity = '0';
         cover.src = src; cover.style.display='block'; if(ph) ph.style.display='none';
+        const bg = document.getElementById('ltf-bg-img');
+        if(bg) bg.src = src;
       }
       const unlockBtn = document.getElementById('ltf-unlock');
       if(unlockBtn){
@@ -5588,9 +5595,22 @@
         // screen flicker whenever the connection flapped.
         if(lt.autoOpen){ lt.autoOpen = false; ltOpenFull(); }
         if(m.role==='host'){ lt.lastUid = state.currentTrack ? state.currentTrack.uid : ''; ltBroadcast(); }
-      } else if(m.t==='peers'){ lt.peers = m.peers || 1; ltPaintAll(); }
+      } else if(m.t==='peers'){
+        lt.peers = m.peers || 1;
+        // A late joiner missed the up-next announcement; repeat it so
+        // they can pre-resolve too.
+        if(lt.role==='host' && lt.queued) ltSend({ t:'queue', track: lt.queued });
+        ltPaintAll();
+      }
       else if(m.t==='state'){ lt.hostAway = false; lt.lastState = m; ltApplyState(m); ltPaintAll(); }
       else if(m.t==='pick'){ ltOnPick(m.track); }
+      else if(m.t==='queue'){
+        if(lt.role==='guest'){
+          lt.queued = m.track || null;
+          if(m.track){ const tr = deserializeTrack(m.track); if(tr) ltResolveTrack(tr); }
+          ltPaintAll();
+        }
+      }
       else if(m.t==='chat'){ ltAddChat(m.text || '', m.from === 'host' ? 'host' : 'guest'); }
       else if(m.t==='host-away'){ if(lt.role==='guest'){ lt.hostAway = true; showToast('房主暂时离开，等待重连'); ltPaintAll(); } }
       else if(m.t==='host-back'){ lt.hostAway = false; if(lt.role==='guest') showToast('房主回来了'); ltPaintAll(); }
@@ -5612,6 +5632,7 @@
       if(lt.joinTimer){ clearTimeout(lt.joinTimer); lt.joinTimer = null; }
       lt.pendingShared = null; lt.serverOffset = 0;
       lt.role = null; lt.wantRole = null; lt.code = null; lt.pendingPick = null; lt.lastUid = ''; lt.lastState = null;
+      lt.prefetched = {}; lt.queued = null; lt.queueSentFor = null;
       lt.hostAway = false; lt.connState = 'off'; lt.backoff = 0;
       try{ sessionStorage.removeItem(LT_STORE_KEY); }catch(e){}
       ltCloseFull();
@@ -5635,10 +5656,28 @@
         const tr = deserializeTrack(m.track);
         if(!tr) return;
         if(m.track.lrc){ tr.lrc = m.track.lrc; }
-        // Local-first resolution; host-shared URL kept as fallback only.
-        lt.pendingShared = m.track.audioUrl ? { uid: m.track.uid, url: m.track.audioUrl } : null;
+        // Start-latency strategy (fastest first):
+        //  1. A background pre-resolution of this exact track (announced
+        //     earlier via 'queue') — zero API wait at switch time.
+        //  2. Non-QQ sources: race the host-shared URL (the exact stream
+        //     already playing on the host) and verify locally in the
+        //     background; swap only if it fails to start.
+        //  3. QQ (IP-bound vkeys) and no-share cases: local-first resolve,
+        //     host URL kept as the timed fallback (v84.2 behaviour).
+        const shared = m.track.audioUrl || null;
+        const pre = lt.prefetched[tr.uid];
         if(lt.sharedTimer){ clearTimeout(lt.sharedTimer); lt.sharedTimer = null; }
-        if(lt.pendingShared) lt.sharedTimer = setTimeout(()=>ltTrySharedFallback(m.track.uid), 2800);
+        if(pre && Date.now() - pre.at < 120000){
+          tr.audioUrl = pre.audioUrl; tr.lrc = pre.lrc || tr.lrc; tr.lrcUrl = pre.lrcUrl; tr.detailsLoaded = true; tr.urlAt = pre.at;
+          lt.pendingShared = null;
+        } else if(shared && tr.source !== 'qq'){
+          tr.audioUrl = shared; tr.detailsLoaded = true; tr.urlAt = Date.now();
+          lt.pendingShared = null;
+          ltRaceVerify(tr.uid, shared);
+        } else {
+          lt.pendingShared = shared ? { uid: tr.uid, url: shared } : null;
+          if(lt.pendingShared) lt.sharedTimer = setTimeout(()=>ltTrySharedFallback(m.track.uid), 2800);
+        }
         Promise.resolve(playTrack(tr, { type:'results', index:-1, playlistId:null })).then(()=>{
           const align = ()=>{
             try{ audio.currentTime = Math.max(0, ltExpected(lt.lastState || m)); }catch(e){}
@@ -5729,6 +5768,9 @@
       }
       box.innerHTML = '';
       if(!found.length){ box.innerHTML = '<div class="ltf-feed-item">没搜到，换个关键词试试</div>'; return; }
+      // Warm the top results in the background so tapping one starts
+      // without the source-API wait (the "点歌延迟" fix).
+      found.slice(0, 5).forEach((tr, i) => { if(!tr.detailsLoaded) setTimeout(() => ltResolveTrack(tr), 300 * i); });
       found.forEach(tr=>{
         const row = document.createElement('button');
         row.type = 'button';
@@ -5754,6 +5796,74 @@
         box.appendChild(row);
       });
     }
+    // Mirror the app's own playNext() logic to predict the up-next track:
+    // a pending guest pick wins, then the app's nextQueue, then the
+    // active list order around playContext.index (wrapping). Shuffle and
+    // single-repeat are unpredictable / pointless to pre-announce.
+    function ltComputeNext(){
+      if(lt.pendingPick) return lt.pendingPick;
+      if(state.nextQueue && state.nextQueue.length) return state.nextQueue[0];
+      if(!state.currentTrack) return null;
+      if(state.playMode === 'single') return null;
+      let list = [];
+      try { list = getActiveList() || []; } catch (e) { return null; }
+      if(!list.length) return null;
+      let idx = state.playContext ? (state.playContext.index ?? -1) : -1;
+      if(idx < 0 || idx >= list.length) idx = 0;
+      if(state.playMode === 'shuffle'){
+        const si = state.nextShuffleIdx;
+        return (typeof si === 'number' && si >= 0 && si < list.length && list[si] && list[si].uid !== state.currentTrack.uid) ? list[si] : null;
+      }
+      const nx = list[(idx + 1) % list.length];
+      return (nx && nx.uid !== state.currentTrack.uid) ? nx : null;
+    }
+
+    // Pre-resolve a track's stream in the background (used for the
+    // announced up-next track and for room-search results), so starting it
+    // later skips the slow source-API round trip entirely.
+    async function ltResolveTrack(tr){
+      if(!tr || !tr.uid) return null;
+      const hit = lt.prefetched[tr.uid];
+      if(hit && Date.now() - hit.at < 120000) return hit;
+      if(lt.resolving[tr.uid]) return lt.resolving[tr.uid];
+      const p = (async () => {
+        try {
+          if(tr.source === 'netease') await fetchNeteaseDetails(tr);
+          else if(tr.source === 'qq') await fetchQQDetails(tr);
+          else if(tr.source === 'kuwo') await fetchKuwoDetails(tr);
+          else if(tr.source === 'joox') await fetchJooxDetails(tr);
+          if(tr.audioUrl){
+            const rec = { audioUrl: tr.audioUrl, lrc: tr.lrc || null, lrcUrl: tr.lrcUrl || null, at: Date.now() };
+            lt.prefetched[tr.uid] = rec;
+            try { fetch(tr.audioUrl, { headers: { Range: 'bytes=0-1' } }).catch(() => {}); } catch (e) {}
+            return rec;
+          }
+        } catch (e) {}
+        return null;
+      })();
+      lt.resolving[tr.uid] = p;
+      p.then(() => { delete lt.resolving[tr.uid]; });
+      return p;
+    }
+
+    // Shared-URL race check: the guest started from the host's URL for
+    // speed; if a local resolve finishes and the shared stream still has
+    // not started, swap to the local URL.
+    function ltRaceVerify(uid, sharedUrl){
+      const raw = lt.lastState && lt.lastState.track;
+      const probe = raw ? deserializeTrack(raw) : null;
+      if(!probe || probe.uid !== uid) return;
+      ltResolveTrack(probe).then((rec) => {
+        if(!rec || !rec.audioUrl || rec.audioUrl === sharedUrl) return;
+        const cur = state.currentTrack;
+        if(!cur || cur.uid !== uid || !dom.audio) return;
+        if(dom.audio.paused || dom.audio.readyState < 3){
+          cur.audioUrl = rec.audioUrl; cur.lrc = rec.lrc || cur.lrc; cur.lrcUrl = rec.lrcUrl; cur.detailsLoaded = true; cur.urlAt = rec.at;
+          try { dom.audio.src = rec.audioUrl; if(lt.lastState) ltApplyState(lt.lastState, true); dom.audio.play().catch(() => {}); } catch (e) {}
+        }
+      });
+    }
+
     function ltOnPick(raw){
       if(lt.role!=='host' || !raw) return;
       const now = Date.now();
@@ -5761,9 +5871,22 @@
       lt.lastPickAt = now;
       const tr = deserializeTrack(raw);
       if(!tr) return;
-      lt.pendingPick = tr;
-      ltAddFeed('对方点播《' + (tr.title || '') + '》，本首结束后播放');
-      showToast('对方点播《' + (tr.title || '') + '》，本首结束后播放');
+      const idle = !state.currentTrack || !dom.audio || dom.audio.paused || dom.audio.ended;
+      if(idle){
+        // Nothing is playing: a pick that "plays after this song" would
+        // sit forever. Play it now.
+        lt.pendingPick = null;
+        ltAddFeed('对方点播《' + (tr.title || '') + '》，立即播放');
+        showToast('对方点播《' + (tr.title || '') + '》');
+        playTrack(tr).then(() => ltBroadcast(true));
+      } else {
+        lt.pendingPick = tr;
+        lt.queued = raw;
+        ltSend({ t:'queue', track: raw }); // guests pre-resolve it now
+        ltAddFeed('对方点播《' + (tr.title || '') + '》，本首结束后播放');
+        showToast('对方点播《' + (tr.title || '') + '》，本首结束后播放');
+      }
+      ltPaintAll();
     }
 
     function ltBuildUI(){
@@ -5834,6 +5957,7 @@
         ltFull = document.createElement('div');
         ltFull.id = 'lt-full';
         ltFull.innerHTML =
+          '<div class="ltf-bg"><img id="ltf-bg-img" alt=""><div class="ltf-bg-shade"></div></div>' +
           '<div class="ltf-head">' +
             '<button id="ltf-min" class="btn btn-ghost" type="button">‹ 返回</button>' +
             '<div class="ltf-title">一起听</div>' +
@@ -5893,6 +6017,7 @@
         document.getElementById('ltf-search-btn').addEventListener('click', doSearch);
         if(sInput) sInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); doSearch(); } });
         const coverEl = document.getElementById('ltf-cover');
+        if(coverEl) coverEl.addEventListener('load', ()=>{ coverEl.style.opacity = '1'; });
         if(coverEl) coverEl.addEventListener('error', ()=>{
           // Cover fallback chain: direct (https-upgraded) -> /img proxy ->
           // site avatar -> placeholder. Raw http:// covers are blocked as
@@ -5955,6 +6080,18 @@
             if(lt.pendingPick && uid !== lt.pendingPick.uid && !lt.applyingPick) lt.pendingPick = null;
             lt.lastUid = uid;
             ltBroadcast();
+          }
+          // Announce what plays next so guests pre-resolve it in the
+          // background. Recomputed every tick and sent on change, so a
+          // context that settles a moment after the track change still
+          // gets announced.
+          const nx = ltComputeNext();
+          const nUid = nx ? nx.uid : null;
+          if(nUid !== lt.queueSentFor){
+            lt.queueSentFor = nUid;
+            lt.queued = nx ? serializeTrack(nx) : null;
+            if(lt.queued) ltSend({ t:'queue', track: lt.queued });
+            ltPaintAll();
           }
         }
         ltPaintPlayer();
@@ -7419,6 +7556,18 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .ltf-foot{ padding:8px 16px calc(10px + env(safe-area-inset-bottom)); gap:8px; }
 .ltf-endrow{ display:flex; justify-content:center; }
 .ltf-endrow .btn{ font-size:12.5px; padding:4px 10px; min-height:0; }
+/* ===== v84.4: blurred cover backdrop + motion polish ===== */
+.ltf-bg{ position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+#ltf-bg-img{ width:100%; height:100%; object-fit:cover; filter:blur(34px) saturate(1.25); opacity:.55; transform:scale(1.25); }
+.ltf-bg-shade{ position:absolute; inset:0; background:linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,.72) 55%, #000 90%); }
+#lt-full > *:not(.ltf-bg){ position:relative; z-index:1; }
+#ltf-cover{ transition:opacity .35s ease; }
+.ltf-panel{ animation:ltfIn .22s ease both; }
+@keyframes ltfIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+.ltf-tab{ transition:background .18s ease, color .18s ease; }
+.ltf-controls .play-btn{ box-shadow:0 10px 26px rgba(0,0,0,.5); }
+.ltf-result-row{ transition:background .15s ease; }
+.ltf-result-row:active{ background:rgba(255,255,255,.14); }
 </style>
 </body>
 </html>

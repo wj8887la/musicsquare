@@ -5965,10 +5965,10 @@
         if(sleepMode==='mins'){
           var left=Math.max(0,Math.round((sleepEndAt-Date.now())/1000));
           sleepLab.textContent=Math.floor(left/60)+':'+('0'+(left%60)).slice(-2);
-          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#ffd76a';
+          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#fa2d48';
         }else if(sleepMode==='track'){
           sleepLab.textContent='本曲';
-          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#ffd76a';
+          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#fa2d48';
         }else{
           sleepIco.style.display='block'; sleepLab.style.display='none'; sleepBtn.style.color='';
         }
@@ -6860,6 +6860,20 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   body[data-view="mine"][data-lib="rank"] #rank-panel{display:block !important}
   body[data-view="mine"][data-lib="detail"] #lib-back{display:flex !important}
 
+  /* search view: the bulky source grid + per-source limit row are removed;
+     results move up under the search box. Source toggles survive as a slim
+     chip strip (JOOX etc. stay switchable) with a compact load-more. */
+  body[data-view="search"] .source-row,
+  body[data-view="search"] .limit-row{display:none !important}
+  #src-strip{display:none}
+  body[data-view="search"] #src-strip{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #src-strip::-webkit-scrollbar{display:none}
+  .src-chip{display:flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#8e8e93;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;flex:0 0 auto}
+  .src-chip .cdot{width:7px;height:7px;border-radius:50%;background:#636366}
+  .src-chip.on{color:#fff;border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.1)}
+  .src-chip.on .cdot{background:#fa2d48}
+  #src-more{margin-left:auto;border:none;background:none;color:#d1d1d6;font-size:13.5px;cursor:pointer;flex:0 0 auto;padding:6px 2px;display:none}
+
   /* ---------- 我的 page (NetEase-style) ---------- */
   #mine-panel{background:transparent !important;border:none !important;box-shadow:none !important;padding:6px 2px !important}
   .mine-head{display:flex;align-items:center;gap:22px;padding:4px 2px 12px;position:relative}
@@ -7091,6 +7105,27 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   });
   setInterval(function(){ if(document.body.dataset.view==='mine'&&document.body.dataset.lib==='home')renderMine(); },2500);
 
+  /* ---------------- search source strip (slim replacement) ---------------- */
+  var strip=document.createElement('div'); strip.id='src-strip';
+  var SRC_DEFS=[['netease','网易云'],['qq','QQ'],['kuwo','酷我'],['joox','JOOX']];
+  strip.innerHTML=SRC_DEFS.map(function(d){ return '<button class="src-chip" data-src="'+d[0]+'"><span class="cdot"></span>'+d[1]+'</button>'; }).join('')+'<button id="src-more">加载更多</button>';
+  var miniList=$('search-mini-list');
+  if(miniList&&miniList.parentNode)miniList.parentNode.insertBefore(strip,miniList);
+  function syncStrip(){
+    strip.querySelectorAll('.src-chip').forEach(function(ch){
+      var inp=document.querySelector('.source-row input[data-source="'+ch.dataset.src+'"]');
+      ch.classList.toggle('on',!!(inp&&inp.checked));
+    });
+    var mb=$('src-more');
+    if(mb){ var has=miniList&&miniList.children.length>0; mb.style.display=has?'block':'none'; }
+  }
+  strip.addEventListener('click',function(e){
+    var ch=e.target.closest('.src-chip');
+    if(ch){ var inp=document.querySelector('.source-row input[data-source="'+ch.dataset.src+'"]'); if(inp)inp.click(); setTimeout(syncStrip,40); return; }
+    if(e.target.closest('#src-more')){ var b=$('load-more-btn'); if(b)b.click(); setTimeout(syncStrip,600); }
+  });
+  setInterval(function(){ if(document.body.dataset.view==='search')syncStrip(); },1800);
+
   /* ---------------- dock: capsule + tabs ---------------- */
   var dock=document.createElement('div'); dock.id='shell-dock';
   dock.innerHTML='<div id="mini-player"><span id="mp-disc"><img id="mp-cover" alt=""></span><span id="mp-title"><span id="mp-song">萨摩耶音乐站</span><span id="mp-dash"></span><span id="mp-artist"></span></span>'
@@ -7110,7 +7145,7 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
     dock.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('on',b.dataset.go===v); });
     window.scrollTo(0,0);
     if(v==='mine'){ mineSig=''; renderMine(); }
-    if(v==='search')setTimeout(function(){ var i=$('search-input'); if(i)i.focus({preventScroll:true}); },350);
+    if(v==='search'){ syncStrip(); setTimeout(function(){ var i=$('search-input'); if(i)i.focus({preventScroll:true}); },350); }
   }
   dock.addEventListener('click',function(e){ var tb=e.target.closest('.tab-btn'); if(tb)go(tb.dataset.go); });
   function syncPlayIcon(){ var playing=audio&&!audio.paused; mpPlay.innerHTML=svg(playing?'pause':'play'); mpDisc.classList.toggle('spinning',!!playing); var fc=$('fs-cover'); if(fc)fc.classList.toggle('spinning',!!playing); var fp=$('fs-play'); if(fp)fp.innerHTML=svg(playing?'pause':'play'); }
@@ -7247,5 +7282,20 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 })();
 </script>
 
+
+<style id="color-polish">
+/* Color polish (gray release): one accent #fa2d48 + neutral grays.
+   Kills the leftover navy cards, gold texts and blue/purple washes. */
+:root{ --accent-strong:#fa2d48; }
+.track-item{ background:rgba(255,255,255,.045) !important; border:1px solid rgba(255,255,255,.05) !important; box-shadow:none !important; }
+.lossless-pill{ color:#ffffff !important; border-color:rgba(255,255,255,.22) !important; background:rgba(255,255,255,.07) !important; }
+#volume-slider{ accent-color:#ffffff !important; }
+.lyrics-line{ color:rgba(255,255,255,.38); }
+.source-pill,.source-pill.source-netease,.source-pill.source-qq,.source-pill.source-kuwo,.source-pill.source-joox{ color:#e5e5ea !important; background:rgba(255,255,255,.06) !important; }
+#player-status{ color:#d1d1d6 !important; }
+.lyrics-full{ background:#050506 !important; }
+.lyrics-share-btn{ border-color:rgba(255,255,255,.25) !important; background:rgba(255,255,255,.08) !important; color:#ffffff !important; }
+.share-style-chip.active{ border-color:#fa2d48 !important; color:#ffffff !important; background:rgba(250,45,72,.15) !important; }
+</style>
 </body>
 </html>

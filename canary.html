@@ -1281,7 +1281,7 @@
     .progress-bar-wrapper:hover .progress-handle{ transform:translate(-50%,-50%) scale(1.3); }
     .search-mini-item, .track-item{ animation:itemIn .38s cubic-bezier(.22,.8,.32,1) both; animation-delay:calc(var(--i,0)*28ms); }
     @keyframes itemIn{ from{ opacity:0; transform:translateY(8px);} to{ opacity:1; transform:none;} }
-    .lyrics-inner{ scroll-behavior:auto; }
+    .lyrics-inner{ scroll-behavior:smooth; }
     .lyrics-line{ transition:color .3s ease, transform .3s ease, opacity .3s ease; }
     .lyrics-line.active{ transform:scale(1.04); }
     body.is-searching #search-status{ animation:statusPulse 1.1s ease-in-out infinite; }
@@ -1474,7 +1474,7 @@
     .cover-wrapper{ border-color:rgba(148,184,220,.16); }
 
     /* ===== Design v6 (2026-12-07): Immersive ambience — cover-driven atmosphere ===== */
-    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
+    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:blur(46px) saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
     .app{ position:relative; z-index:1; }
     body.has-ambient .app{ background:rgba(9,12,17,.68); }
     .cover-stage{ position:relative; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
@@ -3382,8 +3382,7 @@
       const url=`https://apicx.asia/api/joox_music?msg=${encodeURIComponent(kw)}&token=${encodeURIComponent(JOOX_TOKEN)}&br=${encodeURIComponent(JOOX_BR)}`;
       let added=0;
       try{
-        const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),10000);
-        let res; try{ res=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
+        const res=await fetch(url);
         const json=await res.json();
         const songs=json && json.code===200 && json.data && Array.isArray(json.data.songs) ? json.data.songs : [];
         songs.slice(0, limit || songs.length).forEach((it, idx)=>{
@@ -3479,17 +3478,6 @@
       dom.searchCount.textContent=state.searchResults.length.toString();
       renderMiniSearchList();
       renderPlaylistList();
-      if(reset && state.searchResults.length){
-        // On phones the results render far below the fold (the player panel
-        // comes first) — bring them to the user instead of making them hunt.
-        requestAnimationFrame(()=>{
-          try{
-            const el=dom.searchMiniList; if(!el)return;
-            const r=el.getBoundingClientRect();
-            if(r.top<0||r.top>window.innerHeight*0.7) el.scrollIntoView({behavior:'smooth', block:'start'});
-          }catch(e){}
-        });
-      }
       if(!state.currentTrack && state.searchResults.length){
         playFromList('results',0);
       }
@@ -3669,8 +3657,7 @@
     async function fetchJooxDetails(track){
       const n=track.jooxIndex || track.displayIndex || 1;
       const url=`https://apicx.asia/api/joox_music?msg=${encodeURIComponent(track.keyword)}&n=${encodeURIComponent(n)}&token=${encodeURIComponent(JOOX_TOKEN)}&br=${encodeURIComponent(JOOX_BR)}`;
-      const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),9000);
-      let res; try{ res=await fetch(url,{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
+      const res=await fetch(url);
       const j=await res.json();
       if(!j || j.code!==200 || !j.data) throw new Error('joox detail failed');
 
@@ -3717,19 +3704,10 @@
           low:['MP3 128','AAC 96','AAC 48','AAC 192','OGG 192','OGG 320','MP3 320','母带无损','Hi-Res无损','无损FLAC','Atmos全景声']
         };
         const order=orders[state.quality]||orders.lossless;
-        const cands=[];
-        for(const name of order){ const u=links[name]; if(u)cands.push({name:name,u:u}); }
-        if(!cands.length) return {url:null, tag:null, label:null, text:null};
-        // Probe ALL tiers concurrently (serial probing cost up to ~6s per dead
-        // tier and made JOOX starts take 10s+). Preference order still wins:
-        // decide as soon as the best undecided tier is known good, or at the
-        // 3s deadline take the best tier that has answered OK so far.
-        const states=cands.map(function(){ return {done:false, ok:false}; });
-        cands.forEach(function(c, i){
-          probeJooxAudioUrl(c.u).then(function(ok){ states[i]={done:true, ok:!!ok}; }, function(){ states[i]={done:true, ok:false}; });
-        });
-        function tagResult(c){
-          const name=c.name, u=c.u;
+        for(const name of order){
+          const u=links[name];
+          if(!u)continue;
+          if(!(await probeJooxAudioUrl(u)))continue;
           if(/母带|hi-res/i.test(name)){
             return {url:u, tag:'hires', label:'Hi-Res', text:name};
           }
@@ -3743,21 +3721,7 @@
           if(m)return {url:u, tag:m[1]+'k', label:m[1]+'K', text:name};
           return {url:u, tag:null, label:null, text:name};
         }
-        const deadline=Date.now()+3000;
-        while(true){
-          let chosen=null, allDone=true;
-          for(let i=0;i<cands.length;i++){
-            if(!states[i].done){ allDone=false; break; }
-            if(states[i].ok){ chosen=cands[i]; break; }
-          }
-          if(chosen) return tagResult(chosen);
-          if(allDone) return {url:null, tag:null, label:null, text:null};
-          if(Date.now()>deadline){
-            const anyOk=cands.find(function(c, i){ return states[i].done && states[i].ok; });
-            if(anyOk) return tagResult(anyOk);
-          }
-          await new Promise(function(r){ setTimeout(r, 100); });
-        }
+        return {url:null, tag:null, label:null, text:null};
       }
 
       const best=await pickJooxPlayUrl(playLinks);
@@ -3786,9 +3750,7 @@
 
     async function ensureTrackDetails(track){
       if(track.detailsLoaded && track.audioUrl && (track.lrc || !track.lrcUrl) && track.urlAt && (Date.now()-track.urlAt<480000)) return;
-      // Background prefetch of the NEXT track also lands here — it must not
-      // overwrite the status pill of the song that is playing right now.
-      if(state.currentTrack===track) dom.playerStatus.textContent=t('playerStatusLoading');
+      dom.playerStatus.textContent=t('playerStatusLoading');
       if(track.source==='netease') await fetchNeteaseDetails(track);
       else if(track.source==='kuwo') await fetchKuwoDetails(track);
       else if(track.source==='joox') await fetchJooxDetails(track);
@@ -3864,7 +3826,7 @@
       if(act){
         act.classList.add('active');
         const box=dom.lyricsContainer;
-        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
+        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'smooth'});
       }
     }
 
@@ -3987,7 +3949,6 @@
           playNext('next');
           return;
         }
-        state.wantPlay=false;
         showToast(t('toastPlayError'));
         dom.playerStatus.textContent=t('playerStatusIdle');
       }catch(e){
@@ -4016,46 +3977,6 @@
       }catch(e){}
     }
 
-    // Player cover loader: plain <img src> used to fail silently (http mixed
-    // content, hotlink 403s, dead CDNs) and leave a blank disc. Chain:
-    // https-upgraded direct -> the site's own /img proxy -> placeholder.
-    function setPlayerCover(url){
-      const img=dom.coverImg, ph=dom.coverPlaceholder;
-      if(!img||!ph)return;
-      if(!url){ img.removeAttribute('src'); img.style.display='none'; ph.style.display='flex'; return; }
-      const https=String(url).replace(/^http:\/\//i,'https://');
-      let stage=0;
-      img.onerror=function(){
-        if(stage===0){ stage=1; img.src='https://music.samoye.bond/img?u='+encodeURIComponent(url); return; }
-        img.onerror=null; img.removeAttribute('src'); img.style.display='none'; ph.style.display='flex';
-      };
-      img.onload=function(){ img.style.display='block'; ph.style.display='none'; };
-      img.src=https;
-      img.style.display='block'; ph.style.display='none';
-    }
-
-    // The JOOX API returns no cover at all (verified 2026-12-09: neither the
-    // search nor the detail payload has an image field), so JOOX tracks —
-    // and any other coverless track — borrow the cover from NetEase by
-    // title+artist. Non-blocking: playback never waits for this.
-    async function fillMissingCover(track){
-      if(!track||track.cover||track._coverTried)return;
-      track._coverTried=true;
-      try{
-        const kw=((track.title||'')+' '+(track.artist||'')).trim();
-        if(!kw)return;
-        const ctrl=new AbortController(); const tm=setTimeout(()=>ctrl.abort(),5000);
-        let res; try{ res=await fetch('https://api.qijieya.cn/meting/?type=search&id='+encodeURIComponent(kw)+'&limit=3&server=netease',{signal:ctrl.signal}); }finally{ clearTimeout(tm); }
-        const json=await res.json();
-        if(!Array.isArray(json))return;
-        const hit=json.find(x=>x&&x.pic);
-        if(hit&&hit.pic){
-          track.cover=hit.pic;
-          if(state.currentTrack===track){ setPlayerCover(track.cover); updateMediaSession(track); }
-        }
-      }catch(e){}
-    }
-
     function restoreLastSession(prefs){
       if(!prefs||!prefs.lastTrack)return;
       try{
@@ -4064,7 +3985,11 @@
         if(prefs.lastContext)state.playContext=prefs.lastContext;
         dom.trackTitle.textContent=track.title||'';
         dom.trackArtist.textContent=track.artist||'';
-        setPlayerCover(track.cover);
+        if(track.cover){
+          dom.coverImg.src=track.cover;
+          dom.coverImg.style.display='block';
+          dom.coverPlaceholder.style.display='none';
+        }
         state.lyricLines=track.lrc?parseLRC(track.lrc):[];
         renderLyrics();
         updateMainFavButton();
@@ -4073,34 +3998,12 @@
       }catch(e){}
     }
 
-    // Background self-healing: state.wantPlay records the USER's intent to
-    // be playing. iOS pauses the element on audio-session interruptions
-    // (switching apps, notification sounds, Siri) without any user action;
-    // those pauses arrive as ordinary 'pause' events and used to strand
-    // playback for good. scheduleResume retries play() a couple of times
-    // per pause streak, then stands down until a real 'play' happens.
-    function scheduleResume(){
-      if(!state.wantPlay||!state.currentTrack)return;
-      if(state.resumeAttempts>=2)return;
-      const now=Date.now();
-      if(state.lastResumeTry&&now-state.lastResumeTry<1500)return;
-      state.lastResumeTry=now;
-      state.resumeAttempts=(state.resumeAttempts||0)+1;
-      setTimeout(()=>{
-        if(state.wantPlay&&dom.audio.paused&&!dom.audio.ended&&dom.audio.src){
-          dom.audio.play().catch(()=>{});
-        }
-      },400);
-    }
-    window.__samoyeSetWantPlay=function(v){ state.wantPlay=!!v; };
-
     async function playTrack(track,context){
       if(!track)return;
       const wasAuto=state.autoNav; state.autoNav=false;
       state.failedSkip=false;
       if(!wasAuto){ state.failedKeys.delete(trackFailKey(track)); state.nextShuffleIdx=null; }
       state.currentTrack=track;
-      state.wantPlay=true; state.resumeAttempts=0;
       state.playContext=context||state.playContext;
 
       const applyUI=()=>{
@@ -4129,7 +4032,14 @@
           dom.trackQualityPill.style.display = 'none';
         }
 
-        setPlayerCover(track.cover);
+        if(track.cover){
+          dom.coverImg.src=track.cover;
+          dom.coverImg.style.display='block';
+          dom.coverPlaceholder.style.display='none';
+        }else{
+          dom.coverImg.style.display='none';
+          dom.coverPlaceholder.style.display='flex';
+        }
       };
 
       dom.playerStatus.textContent=t('playerStatusLoading');
@@ -4141,16 +4051,13 @@
       updateMainFavButton();
 
       try{
-        if(track.audioUrl){
-          // Fast path (v30, widened): ANY resolved URL starts immediately, in
-          // the same task as the 'ended' event — even a stale one. iOS
-          // suspends background pages, so any network wait before play() can
-          // stall auto-advance for good; a stale URL that turns out dead
-          // surfaces via the audio error event -> handlePlayFailure, while a
-          // background details refresh (below) quietly re-resolves it.
+        if(track.audioUrl && track.urlAt && (Date.now()-track.urlAt<480000)){
+          // Fast path (v30): a fresh prefetched URL starts immediately, in the
+          // same task as the 'ended' event. iOS suspends background pages, so
+          // any network wait before play() can stall auto-advance for good.
           dom.audio.src=track.audioUrl;
           const pr=dom.audio.play();
-          if(pr&&pr.catch)pr.catch(()=>{ scheduleResume(); });
+          if(pr&&pr.catch)pr.catch(()=>{});
           state.isPlaying=true;
           dom.playBtn.innerHTML=ICON_PAUSE;
           dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -4168,7 +4075,7 @@
           renderLyrics();
           if(!track.audioUrl){handlePlayFailure(track);return;}
           dom.audio.src=track.audioUrl;
-          await dom.audio.play().catch(()=>{ scheduleResume(); });
+          await dom.audio.play();
           state.isPlaying=true;
           dom.playBtn.innerHTML=ICON_PAUSE;
           dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -4181,7 +4088,6 @@
         handlePlayFailure(track);
       }
 
-      if(!track.cover) fillMissingCover(track);
       markPlayingRows();
     }
 
@@ -4252,14 +4158,13 @@
         if(state.returnContext){ state.playContext=state.returnContext; state.returnContext=null; }
         else state.playContext={type:'results',index:-1,playlistId:null};
       }
-      const list=getActiveList(); if(!list.length){ state.wantPlay=false; return; }
+      const list=getActiveList(); if(!list.length)return;
       let idx=state.playContext.index ?? -1;
       if(idx<0||idx>=list.length)idx=0;
 
       if(state.playMode==='single'&&!state.failedSkip){
-        state.wantPlay=true;
         dom.audio.currentTime=0;
-        dom.audio.play().catch(()=>{ scheduleResume(); });
+        dom.audio.play().catch(()=>{});
         return;
       }
       if(state.playMode==='shuffle'){
@@ -4282,7 +4187,7 @@
           idx = (idx + (direction==='prev'?-1:1) + list.length) % list.length;
           guard++;
         }
-        if(guard>=list.length){ state.wantPlay=false; showToast(t('toastPlayError')); return; }
+        if(guard>=list.length){ showToast(t('toastPlayError')); return; }
       }
       state.autoNav=true;
       playFromList(state.playContext.type,idx,state.playContext.playlistId);
@@ -4293,8 +4198,8 @@
         if(state.currentTrack)playTrack(state.currentTrack,state.playContext);
         return;
       }
-      if(state.isPlaying){ state.wantPlay=false; dom.audio.pause(); }
-      else { state.wantPlay=true; state.resumeAttempts=0; dom.audio.play().catch(e=>console.error(e)); }
+      if(state.isPlaying)dom.audio.pause();
+      else dom.audio.play().catch(e=>console.error(e));
     }
 
     function toggleFavoriteCurrent(){
@@ -5192,10 +5097,7 @@
         const cur=dom.audio.currentTime||0, dur=dom.audio.duration||0;
         if(state.isPlaying&&!dom.audio.paused){
           const nowMs=Date.now();
-          const nearEnd=dur>0&&(dur-cur)<20;
-          // Near the track end the next song MUST already be resolved: in the
-          // background there is no second chance to fetch it.
-          if(!state.lastPrefetchAt||nowMs-state.lastPrefetchAt>(nearEnd?10000:180000)){ state.lastPrefetchAt=nowMs; prefetchNext(); }
+          if(!state.lastPrefetchAt||nowMs-state.lastPrefetchAt>180000){ state.lastPrefetchAt=nowMs; prefetchNext(); }
         }
         if(!seeking){
           dom.currentTime.textContent=formatTime(cur);
@@ -5211,23 +5113,9 @@
         audioLevel = 0.3 + 0.7 * intensity * (dom.audio.volume || 1);
         updateLyricsHighlight(cur);
       });
-      // Frame-rate lyric sync: timeupdate fires only ~4x/s, which made the
-      // highlight trail the music audibly. This rAF loop is ~free per frame
-      // (updateLyricsHighlight early-exits while the line is unchanged).
-      let lyricRaf=0;
-      const lyricTick=()=>{
-        lyricRaf=0;
-        if(dom.audio.paused||dom.audio.ended)return;
-        updateLyricsHighlight(dom.audio.currentTime||0);
-        lyricRaf=requestAnimationFrame(lyricTick);
-      };
-      dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
-      dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('play',()=>{
         dom.coverImg.classList.add('is-spinning');
         state.isPlaying=true;
-        state.wantPlay=true; state.resumeAttempts=0;
-        setTimeout(()=>{ try{ prefetchNext(); }catch(e){} },300);
         try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PAUSE;
         dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -5241,9 +5129,6 @@
         dom.playerStatus.textContent=t('playerStatusPaused');
         audioLevel = 0;
         updateRowPlayIcons();
-        // A pause the user did not ask for (audio-session interruption in
-        // another app) has wantPlay still set: try to win playback back.
-        scheduleResume();
       });
       dom.audio.addEventListener('ended',()=>{
         audioLevel = 0;
@@ -5266,9 +5151,9 @@
       });
 
       document.addEventListener('visibilitychange',()=>{
-        if(document.hidden||!state.wantPlay)return;
+        if(document.hidden||!state.isPlaying)return;
         if(dom.audio.ended){ playNext('next'); }
-        else if(dom.audio.paused&&dom.audio.src){ state.resumeAttempts=0; dom.audio.play().catch(()=>{}); }
+        else if(dom.audio.paused&&dom.audio.src){ dom.audio.play().catch(()=>{}); }
       });
       if('mediaSession' in navigator){
         try{
@@ -5460,26 +5345,12 @@
     var ambB=document.createElement('div'); ambB.className='amb-layer';
     document.body.appendChild(ambA); document.body.appendChild(ambB);
     var ambFront=ambA, ambBack=ambB, lastUrl='';
-    function applyAmb(bg){
-      ambBack.style.backgroundImage='url("'+bg.replace(/"/g,'%22')+'")';
+    function setAmbient(url){
+      if(!url||url===lastUrl) return; lastUrl=url;
+      ambBack.style.backgroundImage='url("'+url.replace(/"/g,'%22')+'")';
       ambBack.style.opacity='1'; ambFront.style.opacity='0';
       var t=ambFront; ambFront=ambBack; ambBack=t;
       document.body.classList.add('has-ambient');
-    }
-    function thumbFrom(image){
-      var c=document.createElement('canvas'); c.width=32; c.height=32;
-      c.getContext('2d').drawImage(image,0,0,32,32);
-      return c.toDataURL('image/jpeg',0.85);
-    }
-    // Perf: a full-screen 46px CSS blur repainted on every scroll/frame and
-    // was the main source of page jank on phones. A 32x32 thumbnail of the
-    // cover, upscaled by the GPU, looks the same and costs nothing.
-    function setAmbient(url){
-      if(!url||url===lastUrl) return; lastUrl=url;
-      try{ applyAmb(thumbFrom(img)); return; }catch(e){ /* tainted canvas: proxy path */ }
-      var im=new Image(); im.crossOrigin='anonymous';
-      im.onload=function(){ try{ applyAmb(thumbFrom(im)); }catch(e){} };
-      im.src='https://music.samoye.bond/img?u='+encodeURIComponent(url);
     }
 
     /* dominant cover color -> accent (guarded: tainted canvas keeps theme) */
@@ -5534,23 +5405,18 @@
     stage.appendChild(wrap);
     var ring=document.createElement('canvas'); ring.id='spec-ring';
     stage.appendChild(ring);
-    var intensity=0, rafId=null, ringBase=0, lastDrawTs=0;
+    var intensity=0, rafId=null;
     function sizeRing(){
       var s=wrap.offsetWidth+64, dpr=Math.min(window.devicePixelRatio||1,2);
       ring.width=s*dpr; ring.height=s*dpr;
       ring.style.width=s+'px'; ring.style.height=s+'px';
-      ringBase=wrap.offsetWidth/2+7;
     }
     sizeRing(); window.addEventListener('resize',sizeRing);
     function draw(ts){
-      // ~30fps is plenty for this decorative ring; offsetWidth was also
-      // being read every frame (layout thrash) — it is cached in sizeRing.
-      if(ts&&lastDrawTs&&ts-lastDrawTs<33){ rafId=requestAnimationFrame(draw); return; }
-      lastDrawTs=ts||0;
       var dpr=Math.min(window.devicePixelRatio||1,2);
       var ctx=ring.getContext('2d');
       ctx.setTransform(dpr,0,0,dpr,0,0);
-      var s=ring.width/dpr, cx=s/2, cy=s/2, base=ringBase||(wrap.offsetWidth/2+7);
+      var s=ring.width/dpr, cx=s/2, cy=s/2, base=wrap.offsetWidth/2+7;
       ctx.clearRect(0,0,s,s);
       var playing=!audio.paused&&!audio.ended;
       intensity+=((playing?1:0)-intensity)*0.045;
@@ -5965,10 +5831,10 @@
         if(sleepMode==='mins'){
           var left=Math.max(0,Math.round((sleepEndAt-Date.now())/1000));
           sleepLab.textContent=Math.floor(left/60)+':'+('0'+(left%60)).slice(-2);
-          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#fa2d48';
+          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#ffd76a';
         }else if(sleepMode==='track'){
           sleepLab.textContent='本曲';
-          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#fa2d48';
+          sleepIco.style.display='none'; sleepLab.style.display='block'; sleepBtn.style.color='#ffd76a';
         }else{
           sleepIco.style.display='block'; sleepLab.style.display='none'; sleepBtn.style.color='';
         }
@@ -5982,12 +5848,12 @@
       function sleepTickFn(){
         if(sleepMode==='mins'){
           var left=sleepEndAt-Date.now();
-          if(left<=0){ if(window.__samoyeSetWantPlay)window.__samoyeSetWantPlay(false); audioEl.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
+          if(left<=0){ audioEl.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
           if(left<=20000&&sleepBaseVol!=null){ try{ audioEl.volume=Math.max(0, sleepBaseVol*(left/20000)); }catch(e){} }
           paintSleep();
         }else if(sleepMode==='track'){
           var a=audioEl;
-          if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ if(window.__samoyeSetWantPlay)window.__samoyeSetWantPlay(false); a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
+          if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
         }
       }
       // v80: in-page modal instead of window.prompt() — same WebView
@@ -6600,7 +6466,7 @@
         for(var i=0;i<kids.length;i++){ kids[i].classList.toggle('active',i===actIdx); }
         if(allowScroll&&actIdx>=0&&kids[actIdx]&&Date.now()-lastUserScroll>4000){
           var target=kids[actIdx].offsetTop-lfScroll.clientHeight/2+kids[actIdx].clientHeight/2;
-          lfScroll.scrollTo({top:Math.max(0,target),behavior:'auto'});
+          lfScroll.scrollTo({top:Math.max(0,target),behavior:'smooth'});
         }
       }
       function openFull(){
@@ -6669,24 +6535,6 @@
       document.addEventListener('visibilitychange',function(){
         document.body.classList.toggle('app-hidden', document.hidden);
       });
-    })();
-
-    /* Scroll-vs-tap guard: a scroll gesture that ends on a list row must not
-       trigger the row (the classic mis-tap: you swipe the song list and the
-       song under your finger starts playing). A real tap moves <12px. */
-    (function(){
-      var sx=0, sy=0, armed=false, suppressUntil=0;
-      document.addEventListener('pointerdown',function(e){
-        armed=!!(e.target.closest && e.target.closest('.playlist-list, .search-results-mini, #lf-scroll, .lyrics-container'));
-        if(armed){ sx=e.clientX; sy=e.clientY; }
-      },{passive:true});
-      document.addEventListener('pointerup',function(e){
-        if(armed && (Math.abs(e.clientX-sx)>12 || Math.abs(e.clientY-sy)>12)) suppressUntil=Date.now()+450;
-        armed=false;
-      },{passive:true});
-      document.addEventListener('click',function(e){
-        if(Date.now()<suppressUntil){ e.stopPropagation(); e.preventDefault(); suppressUntil=0; }
-      },true);
     })();
   })();
   </script>
@@ -6824,478 +6672,6 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .lf-line.active{ background:none !important; -webkit-text-fill-color:#fff !important; color:#fff !important; }
 .lossless-pill{ border-radius:999px !important; }
 .lf-head .lyrics-share-btn{ border-radius:999px !important; }
-/* momentum scrolling inside the list panes (was missing: lists felt sticky) */
-.playlist-list, .search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; }
-</style>
-
-<style id="app-shell-style">
-#shell-dock,#mine-panel,#rank-panel,#lib-back,#fs-player{display:none}
-@media (max-width:900px){
-  html{background:#000 !important}
-  /* full-bleed: the base app sits in a floating rounded card (margin 8px,
-     radius 28px) - on mobile the shell squares it off edge-to-edge */
-  .app{margin:0 !important;padding:env(safe-area-inset-top) 0 0 !important;border-radius:0 !important;max-width:none !important;min-height:100dvh !important}
-  .search-panel,.playlist-panel,#mine-panel,#rank-panel{border-radius:0 !important}
-  #mine-panel,#rank-panel{padding-left:14px !important;padding-right:14px !important}
-  body{padding-bottom:calc(148px + env(safe-area-inset-bottom)) !important}
-  body[data-view] main.layout{grid-template-rows:auto !important;align-content:start !important}
-  body[data-view] .app > header,
-  body[data-view] .player-panel{display:none !important}
-  body[data-view="search"] #mine-panel,
-  body[data-view="search"] #rank-panel,
-  body[data-view="search"] .playlist-panel,
-  body[data-view="search"] #lib-back,
-  body[data-view="mine"][data-lib="home"] .search-panel,
-  body[data-view="mine"][data-lib="home"] .playlist-panel,
-  body[data-view="mine"][data-lib="home"] #rank-panel,
-  body[data-view="mine"][data-lib="home"] #lib-back,
-  body[data-view="mine"][data-lib="detail"] .search-panel,
-  body[data-view="mine"][data-lib="detail"] #mine-panel,
-  body[data-view="mine"][data-lib="detail"] #rank-panel,
-  body[data-view="mine"][data-lib="rank"] .search-panel,
-  body[data-view="mine"][data-lib="rank"] .playlist-panel,
-  body[data-view="mine"][data-lib="rank"] #mine-panel,
-  body[data-view="mine"][data-lib="rank"] #lib-back{display:none !important}
-  body[data-view="mine"][data-lib="home"] #mine-panel,
-  body[data-view="mine"][data-lib="rank"] #rank-panel{display:block !important}
-  body[data-view="mine"][data-lib="detail"] #lib-back{display:flex !important}
-
-  /* search view: the bulky source grid + per-source limit row are removed;
-     results move up under the search box. Source toggles survive as a slim
-     chip strip (JOOX etc. stay switchable) with a compact load-more. */
-  body[data-view="search"] .source-row,
-  body[data-view="search"] .limit-row{display:none !important}
-  #src-strip{display:none}
-  body[data-view="search"] #src-strip{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:10px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  #src-strip::-webkit-scrollbar{display:none}
-  .src-chip{display:flex;align-items:center;gap:6px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#8e8e93;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;flex:0 0 auto}
-  .src-chip .cdot{width:7px;height:7px;border-radius:50%;background:#636366}
-  .src-chip.on{color:#fff;border-color:rgba(255,255,255,.4);background:rgba(255,255,255,.1)}
-  .src-chip.on .cdot{background:#fa2d48}
-  #src-more{margin-left:auto;border:none;background:none;color:#d1d1d6;font-size:13.5px;cursor:pointer;flex:0 0 auto;padding:6px 2px;display:none}
-
-  /* ---------- 我的 page (NetEase-style) ---------- */
-  #mine-panel{background:transparent !important;border:none !important;box-shadow:none !important;padding:6px 2px !important}
-  .mine-head{display:flex;align-items:center;gap:22px;padding:4px 2px 12px;position:relative}
-  .mine-seg{background:none;border:none;color:#8e8e93;font-size:16.5px;font-weight:600;padding:4px 0;cursor:pointer;display:flex;align-items:center;gap:5px}
-  .mine-seg svg{width:14px;height:14px;fill:currentColor}
-  .mine-seg.on{color:#fff}
-  .mine-seg sup{font-size:10.5px;color:#8e8e93;font-weight:500;margin-left:1px}
-  #mine-menu-btn{margin-left:auto;background:none;border:none;color:#d1d1d6;width:34px;height:34px;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  #mine-menu-btn svg{width:20px;height:20px;fill:currentColor}
-  #mine-menu{position:absolute;right:0;top:42px;z-index:60;background:#26262a;border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:6px;min-width:168px;box-shadow:0 14px 34px rgba(0,0,0,.5)}
-  #mine-menu button{display:flex;width:100%;background:none;border:none;color:#fff;font-size:14.5px;padding:10px 10px;border-radius:8px;cursor:pointer;text-align:left}
-  #mine-menu button:active{background:rgba(255,255,255,.08)}
-  .mine-row{display:flex;align-items:center;gap:13px;width:100%;background:none;border:none;padding:9px 0;cursor:pointer;text-align:left;color:#fff}
-  .mine-thumb{width:58px;height:58px;border-radius:10px;background:#26262a;flex:0 0 auto;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff}
-  .mine-thumb img{width:100%;height:100%;object-fit:cover}
-  .mine-thumb svg{width:26px;height:26px;fill:currentColor}
-  .mine-thumb.heart-tile{background:linear-gradient(145deg,#3a3a3f,#232326);color:#fa2d48}
-  .mine-texts{flex:1 1 auto;min-width:0}
-  .mine-title{font-size:16.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mine-sub{font-size:12.5px;color:#8e8e93;margin-top:4px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mine-sub svg{width:10px;height:10px;fill:#636366;flex:0 0 auto}
-  .new-badge{background:linear-gradient(90deg,#ff3b5c,#fa2d48);color:#fff;font-size:9px;font-weight:800;font-style:italic;padding:2px 6px;border-radius:999px;letter-spacing:.4px}
-  .mine-foot{text-align:center;color:#636366;font-size:12px;margin:26px 0 4px}
-  #lib-back{display:none;align-items:center;gap:4px;background:none;border:none;color:#fff;font-size:15.5px;font-weight:600;padding:8px 0 10px;cursor:pointer}
-  #lib-back svg{width:20px;height:20px;fill:currentColor}
-  #rank-panel{background:transparent !important;border:none !important;box-shadow:none !important;padding:6px 2px !important}
-  .rank-row{display:flex;align-items:center;gap:12px;width:100%;background:none;border:none;padding:9px 0;cursor:pointer;text-align:left;color:#fff}
-  .rank-no{width:26px;text-align:center;font-size:15px;font-weight:700;color:#8e8e93;flex:0 0 auto}
-  .rank-row:nth-child(1) .rank-no,.rank-row:nth-child(2) .rank-no,.rank-row:nth-child(3) .rank-no{color:#fa2d48}
-  .rank-count{margin-left:auto;color:#8e8e93;font-size:12.5px;flex:0 0 auto}
-
-  /* ---------- capsule mini player + 2-tab bar ---------- */
-  #shell-dock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:900;padding-bottom:env(safe-area-inset-bottom);background:linear-gradient(to top,rgba(10,10,12,.97) 62%,rgba(10,10,12,0))}
-  #mini-player{display:flex;align-items:center;gap:10px;margin:0 10px;background:rgba(44,44,48,.96);border-radius:999px;padding:6px 14px 6px 6px;cursor:pointer;box-shadow:0 10px 26px rgba(0,0,0,.45)}
-  #mp-disc{width:46px;height:46px;border-radius:50%;background:#101012;border:7px solid #0a0a0c;box-shadow:0 0 0 1px rgba(255,255,255,.07);flex:0 0 auto;overflow:hidden;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
-  #mp-disc img{width:100%;height:100%;object-fit:cover;border-radius:50%}
-  #mp-song{color:#fff;font-weight:600}
-  #mp-dash{color:#8e8e93}
-  #mp-artist{color:#8e8e93;font-size:13px}
-  #mp-play{background:rgba(255,255,255,.15);border:none}
-  #mp-play svg{fill:#fa2d48;width:17px;height:17px}
-  #mp-disc.spinning{animation:mp-spin 16s linear infinite}
-  @keyframes mp-spin{to{transform:rotate(360deg)}}
-  #mp-title{flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .mp-btn{width:38px;height:38px;border-radius:50%;border:1.6px solid rgba(255,255,255,.65);background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;cursor:pointer}
-  .mp-btn.plain{border:none}
-  .mp-btn svg{width:19px;height:19px;fill:currentColor}
-  .mp-btn.plain svg{width:22px;height:22px}
-  #tab-bar{display:flex;padding-top:2px}
-  .tab-btn{flex:1;border:none;background:transparent;color:#8e8e93;padding:6px 0 8px;font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
-  .tab-btn svg{width:23px;height:23px;fill:currentColor}
-  .tab-btn.on{color:#fff}
-
-  /* ---------- fullscreen player ---------- */
-  body.fs-lock{overflow:hidden !important;overscroll-behavior:none}
-  #fs-player{display:none}
-  body.fs-open #fs-player{display:flex;position:fixed;inset:0;z-index:950;background:#0b0b0e;flex-direction:column;padding:calc(10px + env(safe-area-inset-top)) 22px calc(16px + env(safe-area-inset-bottom));touch-action:none}
-  .fs-top{display:flex;align-items:center;justify-content:space-between}
-  .fs-top .fs-now{font-size:12.5px;color:#8e8e93;letter-spacing:1px}
-  .fs-icon-btn{width:38px;height:38px;border:none;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .fs-icon-btn svg{width:26px;height:26px;fill:currentColor}
-  .fs-cover-wrap{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0}
-  #fs-cover{width:min(76vw,340px);height:min(76vw,340px);border-radius:50%;object-fit:cover;background:#1c1c1e;box-shadow:0 24px 60px rgba(0,0,0,.55)}
-  #fs-cover.spinning{animation:mp-spin 24s linear infinite}
-  .fs-titlerow{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:14px}
-  .fs-titlebox{flex:1 1 auto;min-width:0}
-  #fs-title{font-size:20px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
-  #fs-artist{font-size:14px;color:#98989f;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
-  .fs-fav-btn{width:42px;height:42px;border:none;background:transparent;color:#d1d1d6;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto}
-  .fs-fav-btn svg{width:25px;height:25px;fill:currentColor}
-  .fs-fav-btn.on{color:#fa2d48}
-  #fs-seek{height:26px;display:flex;align-items:center;cursor:pointer;margin-top:14px}
-  #fs-seek-track{position:relative;flex:1;height:4.5px;border-radius:999px;background:rgba(255,255,255,.18)}
-  #fs-seek-fill{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:999px;background:#fff}
-  #fs-seek-dot{position:absolute;top:50%;left:0%;width:13px;height:13px;border-radius:50%;background:#fff;transform:translate(-50%,-50%)}
-  .fs-times{display:flex;justify-content:space-between;font-size:11.5px;color:#8e8e93;margin-top:2px}
-  .fs-controls{display:flex;align-items:center;justify-content:center;gap:34px;margin-top:10px}
-  .fs-side-btn{width:52px;height:52px;border:none;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  .fs-side-btn svg{width:34px;height:34px;fill:currentColor}
-  #fs-play{width:68px;height:68px;border-radius:50%;border:none;background:#fff;color:#000;display:flex;align-items:center;justify-content:center;cursor:pointer}
-  #fs-play svg{width:30px;height:30px;fill:currentColor}
-  .fs-actions{display:flex;justify-content:space-around;margin-top:16px;padding:0 2px}
-  .fs-act{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;color:#d1d1d6;font-size:10.5px;cursor:pointer;min-width:52px}
-  .fs-act svg{width:22px;height:22px;fill:currentColor}
-  .fs-act.on{color:#fa2d48}
-}
-</style>
-<script id="app-shell-script">
-/* App shell UI adapted from open-source mainstream players:
-   - AlgerMusicPlayer by algerkong (MIT License) - mobile play bar & fullscreen player
-   - lx-music-mobile by lyswhut (Apache License 2.0) - mobile list layout
-   Full notices in the project NOTES.md. Playback engine stays MusicSquare's own. */
-(function(){
-  var $=function(id){return document.getElementById(id);};
-  var audio=$('audio');
-  // Full-bleed: draw under the notch / status bar instead of letterboxing.
-  var vp=document.querySelector('meta[name="viewport"]');
-  if(vp&&vp.content.indexOf('viewport-fit')<0)vp.content=vp.content+', viewport-fit=cover';
-  function ensureMeta(name,content,prop){
-    var m=document.querySelector('meta['+(prop?'property':'name')+'="'+name+'"]');
-    if(!m){ m=document.createElement('meta'); if(prop)m.setAttribute('property',name); else m.name=name; document.head.appendChild(m); }
-    m.content=content;
-  }
-  ensureMeta('theme-color','#000000');
-  ensureMeta('apple-mobile-web-app-status-bar-style','black-translucent');
-  document.body.dataset.view='search';
-  document.body.dataset.lib='home';
-  var IC={
-    lock:'M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 15.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5zm3.1-9.5H8.9V6a3.1 3.1 0 1 1 6.2 0v2z',
-    chart:'M7 10v7H4v-7h3zm6-7v14h-3V3h3zm6 10v4h-3v-4h3z',
-    plus:'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
-    imp:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',
-    heart:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
-    queue:'M3 10h11v2H3v-2zm0-4h11v2H3V6zm0 8h7v2H3v-2zm13-1v8l6-4-6-4z',
-    play:'M8 5v14l11-7z',
-    pause:'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
-    next:'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
-    prev:'M6 6h2v12H6zm3.5 6l8.5 6V6z',
-    search:'M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z',
-    person:'M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-3.31 0-10 1.67-10 5v3h20v-3c0-3.33-6.69-5-10-5z',
-    chevD:'M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z',
-    chevL:'M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z',
-    repeat:'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z',
-    moon:'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-5.4-5.4c0-1.81.89-3.42 2.26-4.4C12.92 3.04 12.46 3 12 3z',
-    mic:'M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z',
-    dots:''
-  };
-  function svg(n,cls){ if(n==='dots')return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>'; return '<svg class="'+(cls||'')+'" viewBox="0 0 24 24"><path d="'+IC[n]+'"/></svg>'; }
-  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
-
-  /* ---------------- 我的 page ---------------- */
-  var main=document.querySelector('main.layout');
-  var mine=document.createElement('section');
-  mine.className='panel'; mine.id='mine-panel';
-  mine.innerHTML='<div class="mine-head"><button class="mine-seg on" data-seg="recent">'+svg('lock')+'近期</button>'
-    +'<button class="mine-seg" data-seg="created">创建<sup id="mine-created-count"></sup></button>'
-    +'<button id="mine-menu-btn" aria-label="更多">'+svg('dots')+'</button>'
-    +'<div id="mine-menu" hidden><button data-act="import-file-btn">从文件导入</button><button data-act="export-playlist-btn">导出歌单</button><button data-act="sync-code-btn">同步音乐库</button><button data-act="__lang">中 / EN 切换</button></div></div>'
-    +'<div id="mine-rows"></div><div class="mine-foot" id="mine-foot"></div>';
-  main.insertBefore(mine, main.firstChild);
-  var back=document.createElement('button');
-  back.id='lib-back'; back.innerHTML=svg('chevL')+'我的';
-  main.insertBefore(back, main.children[1] || null);
-  var rank=document.createElement('section');
-  rank.className='panel'; rank.id='rank-panel';
-  rank.innerHTML='<div class="mine-head"><button class="mine-seg on" id="rank-back">'+svg('chevL')+'听歌排行</button></div><div id="rank-rows"></div>';
-  main.appendChild(rank);
-
-  var LIB_KEY='pikachu-music-library-v1', STAT_KEY='samoye-shell-stats-v1';
-  function readLib(){ try{ var v=JSON.parse(localStorage.getItem(LIB_KEY)||'{}'); return {favorites:v.favorites||[], playlists:v.playlists||[]}; }catch(e){ return {favorites:[],playlists:[]}; } }
-  function readStats(){ try{ return JSON.parse(localStorage.getItem(STAT_KEY)||'{"total":0,"songs":{}}'); }catch(e){ return {total:0,songs:{}}; } }
-  function curKey(){ var t=$('track-title'),a=$('track-artist'); return (t?t.textContent.trim():'')+'|'+(a?a.textContent.trim():''); }
-  if(audio){ audio.addEventListener('play',function(){
-    var k=curKey(); if(!k||k==='|')return;
-    if(audio.dataset._lastCounted===k)return;
-    audio.dataset._lastCounted=k;
-    var st=readStats(); st.total=(st.total||0)+1; st.songs[k]=(st.songs[k]||0)+1;
-    try{ localStorage.setItem(STAT_KEY,JSON.stringify(st)); }catch(e){}
-  }); }
-
-  var seg='recent', mineSig='';
-  function rowHtml(o){
-    var thumb=o.img?'<span class="mine-thumb'+(o.cls?' '+o.cls:'')+'"><img src="'+esc(o.img)+'" alt=""></span>'
-                   :'<span class="mine-thumb'+(o.cls?' '+o.cls:'')+'">'+svg(o.icon||'queue')+'</span>';
-    return '<button class="mine-row" data-row="'+o.id+'">'+thumb+'<span class="mine-texts"><span class="mine-title">'+esc(o.title)+(o.badge?'<span class="new-badge">NEW</span>':'')+'</span>'
-      +(o.sub?'<span class="mine-sub">'+svg('lock')+esc(o.sub)+'</span>':'')+'</span></button>';
-  }
-  function renderMine(){
-    var lib=readLib(), st=readStats();
-    var favKeys={}; lib.favorites.forEach(function(t){ favKeys[(t.title||'')+'|'+(t.artist||'')]=1; });
-    var favPlays=0; Object.keys(st.songs||{}).forEach(function(k){ if(favKeys[k])favPlays+=st.songs[k]; });
-    var sig=JSON.stringify([lib.favorites.length,lib.playlists.map(function(p){return p.id+':'+(p.tracks||[]).length;}),st.total,seg]);
-    if(sig===mineSig)return; mineSig=sig;
-    $('mine-created-count').textContent=lib.playlists.length?String(lib.playlists.length):'';
-    var rows='';
-    if(seg==='recent'){
-      rows+=rowHtml({id:'fav',icon:'heart',cls:'heart-tile',title:'我喜欢的音乐',sub:lib.favorites.length+' 首 · '+favPlays+' 次播放'});
-      rows+=rowHtml({id:'rank',icon:'chart',title:'听歌排行',sub:'累计听歌 '+(st.total||0)+' 首'});
-    }
-    rows+=rowHtml({id:'new',icon:'plus',title:'新建歌单',badge:true});
-    rows+=rowHtml({id:'import',icon:'imp',title:'导入外部歌单',sub:'轻松导入其他 APP 里的歌单'});
-    lib.playlists.forEach(function(p){
-      var first=(p.tracks||[])[0];
-      rows+=rowHtml({id:'pl:'+p.id,img:first?first.cover:null,icon:'queue',title:p.name||'未命名歌单',sub:(p.tracks||[]).length+' 首'});
-    });
-    $('mine-rows').innerHTML=rows;
-    var total=lib.playlists.length+(seg==='recent'?2:0)+2;
-    $('mine-foot').textContent='展示创建 / 收藏的 '+total+' 条内容，该列表仅自己可见';
-  }
-  function renderRank(){
-    var st=readStats();
-    var arr=Object.keys(st.songs||{}).map(function(k){ var p=k.split('|'); return {title:p[0]||'',artist:p[1]||'',n:st.songs[k]}; }).sort(function(a,b){return b.n-a.n;}).slice(0,50);
-    $('rank-rows').innerHTML=arr.length?arr.map(function(s,i){
-      return '<button class="rank-row" data-q="'+esc(s.title+' '+s.artist)+'"><span class="rank-no">'+(i+1)+'</span><span class="mine-texts"><span class="mine-title">'+esc(s.title)+'</span><span class="mine-sub">'+esc(s.artist)+'</span></span><span class="rank-count">'+s.n+' 次</span></button>';
-    }).join(''):'<div class="mine-foot">还没有播放记录，先听几首歌吧</div>';
-  }
-  function openDetail(kind,id){
-    document.body.dataset.lib='detail';
-    if(kind==='fav'){ var f=document.querySelector('.playlist-tab[data-tab="favorites"]'); if(f)f.click(); }
-    else{ var t=document.querySelector('.playlist-tab[data-tab="playlists"]'); if(t)t.click();
-      var sel=$('playlist-select'); if(sel&&id){ sel.value=id; sel.dispatchEvent(new Event('change',{bubbles:true})); } }
-    window.scrollTo(0,0);
-  }
-  mine.addEventListener('click',function(e){
-    var segBtn=e.target.closest('.mine-seg');
-    if(segBtn){ seg=segBtn.dataset.seg; mine.querySelectorAll('.mine-seg').forEach(function(b){b.classList.toggle('on',b===segBtn);}); mineSig=''; renderMine(); return; }
-    if(e.target.closest('#mine-menu-btn')){ var m=$('mine-menu'); m.hidden=!m.hidden; return; }
-    var mi=e.target.closest('#mine-menu button');
-    if(mi){ $('mine-menu').hidden=true;
-      if(mi.dataset.act==='__lang'){ var off=document.querySelector('.lang-btn:not(.active)'); if(off)off.click(); }
-      else{ var t=$(mi.dataset.act); if(t)t.click(); }
-      return; }
-    if(!e.target.closest('#mine-menu')){ var mm=$('mine-menu'); if(mm)mm.hidden=true; }
-    var row=e.target.closest('.mine-row'); if(!row)return;
-    var id=row.dataset.row;
-    if(id==='fav')openDetail('fav');
-    else if(id==='rank'){ document.body.dataset.lib='rank'; renderRank(); window.scrollTo(0,0); }
-    else if(id==='new'){ var b=$('new-playlist-btn'); if(b)b.click(); }
-    else if(id==='import'){ var b2=$('import-playlist-btn'); if(b2)b2.click(); }
-    else if(id.indexOf('pl:')===0)openDetail('pl',id.slice(3));
-  });
-  back.addEventListener('click',function(){ document.body.dataset.lib='home'; mineSig=''; renderMine(); window.scrollTo(0,0); });
-  rank.addEventListener('click',function(e){
-    if(e.target.closest('#rank-back')){ document.body.dataset.lib='home'; mineSig=''; renderMine(); return; }
-    var r=e.target.closest('.rank-row'); if(!r)return;
-    go('search');
-    var inp=$('search-input'); if(inp)inp.value=r.dataset.q||'';
-    var sb=$('search-btn'); if(sb)setTimeout(function(){ sb.click(); },80);
-  });
-  setInterval(function(){ if(document.body.dataset.view==='mine'&&document.body.dataset.lib==='home')renderMine(); },2500);
-
-  /* ---------------- search source strip (slim replacement) ---------------- */
-  var strip=document.createElement('div'); strip.id='src-strip';
-  var SRC_DEFS=[['netease','网易云'],['qq','QQ'],['kuwo','酷我'],['joox','JOOX']];
-  strip.innerHTML=SRC_DEFS.map(function(d){ return '<button class="src-chip" data-src="'+d[0]+'"><span class="cdot"></span>'+d[1]+'</button>'; }).join('')+'<button id="src-more">加载更多</button>';
-  var miniList=$('search-mini-list');
-  if(miniList&&miniList.parentNode)miniList.parentNode.insertBefore(strip,miniList);
-  function syncStrip(){
-    strip.querySelectorAll('.src-chip').forEach(function(ch){
-      var inp=document.querySelector('.source-row input[data-source="'+ch.dataset.src+'"]');
-      ch.classList.toggle('on',!!(inp&&inp.checked));
-    });
-    var mb=$('src-more');
-    if(mb){ var has=miniList&&miniList.children.length>0; mb.style.display=has?'block':'none'; }
-  }
-  strip.addEventListener('click',function(e){
-    var ch=e.target.closest('.src-chip');
-    if(ch){ var inp=document.querySelector('.source-row input[data-source="'+ch.dataset.src+'"]'); if(inp)inp.click(); setTimeout(syncStrip,40); return; }
-    if(e.target.closest('#src-more')){ var b=$('load-more-btn'); if(b)b.click(); setTimeout(syncStrip,600); }
-  });
-  setInterval(function(){ if(document.body.dataset.view==='search')syncStrip(); },1800);
-
-  /* ---------------- dock: capsule + tabs ---------------- */
-  var dock=document.createElement('div'); dock.id='shell-dock';
-  dock.innerHTML='<div id="mini-player"><span id="mp-disc"><img id="mp-cover" alt=""></span><span id="mp-title"><span id="mp-song">萨摩耶音乐站</span><span id="mp-dash"></span><span id="mp-artist"></span></span>'
-    +'<button class="mp-btn" id="mp-play" aria-label="播放或暂停">'+svg('play')+'</button>'
-    +'<button class="mp-btn plain" id="mp-queue" aria-label="播放列表">'+svg('queue')+'</button></div>'
-    +'<nav id="tab-bar"><button class="tab-btn on" data-go="search">'+svg('search')+'<span>搜索</span></button>'
-    +'<button class="tab-btn" data-go="mine">'+svg('person')+'<span>我的</span></button></nav>';
-  document.body.appendChild(dock);
-  var FALLBACK='https://music.samoye.bond/apple-touch-icon-v5.png';
-  var FALLBACK_URI='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#2c2c2e"/><circle cx="24" cy="24" r="11" fill="none" stroke="#636366" stroke-width="2"/><circle cx="24" cy="24" r="3.5" fill="#636366"/></svg>');
-  var useUri=false;
-  var mpCover=$('mp-cover'), mpTitle=$('mp-title'), mpDisc=$('mp-disc'), mpPlay=$('mp-play');
-  mpCover.onerror=function(){ if(!useUri){ useUri=true; mpCover.src=FALLBACK_URI; } };
-  mpCover.src=FALLBACK;
-  function go(v){
-    document.body.dataset.view=v;
-    dock.querySelectorAll('.tab-btn').forEach(function(b){ b.classList.toggle('on',b.dataset.go===v); });
-    window.scrollTo(0,0);
-    if(v==='mine'){ mineSig=''; renderMine(); }
-    if(v==='search'){ syncStrip(); setTimeout(function(){ var i=$('search-input'); if(i)i.focus({preventScroll:true}); },350); }
-  }
-  dock.addEventListener('click',function(e){ var tb=e.target.closest('.tab-btn'); if(tb)go(tb.dataset.go); });
-  function syncPlayIcon(){ var playing=audio&&!audio.paused; mpPlay.innerHTML=svg(playing?'pause':'play'); mpDisc.classList.toggle('spinning',!!playing); var fc=$('fs-cover'); if(fc)fc.classList.toggle('spinning',!!playing); var fp=$('fs-play'); if(fp)fp.innerHTML=svg(playing?'pause':'play'); }
-  if(audio){ audio.addEventListener('play',syncPlayIcon); audio.addEventListener('pause',syncPlayIcon); }
-  mpPlay.addEventListener('click',function(e){ e.stopPropagation(); var b=$('play-btn'); if(b)b.click(); setTimeout(syncPlayIcon,60); });
-  $('mp-queue').addEventListener('click',function(e){
-    e.stopPropagation();
-    var lib=readLib(), k=curKey().split('|')[0];
-    var plHit=null;
-    lib.playlists.forEach(function(p){ (p.tracks||[]).forEach(function(t){ if(t.title===k)plHit=p; }); });
-    go('mine');
-    if(plHit)openDetail('pl',plHit.id); else openDetail('fav');
-  });
-  function syncMeta(){
-    var t=$('track-title'),a=$('track-artist');
-    var title=t?t.textContent.trim():'', artist=a?a.textContent.trim():'';
-    if(title){ var ms=$('mp-song'),md=$('mp-dash'),ma=$('mp-artist'); if(ms)ms.textContent=title; if(md)md.textContent=artist?' - ':''; if(ma)ma.textContent=artist; }
-    var ci=$('cover-img');
-    if(ci&&ci.getAttribute('src')&&getComputedStyle(ci).display!=='none')mpCover.src=ci.src;
-    else mpCover.src=useUri?FALLBACK_URI:FALLBACK;
-    var ft=$('fs-title'),fa=$('fs-artist'),fc=$('fs-cover');
-    if(ft&&title)ft.textContent=title;
-    if(fa)fa.textContent=artist;
-    if(fc){ if(ci&&ci.getAttribute('src')&&getComputedStyle(ci).display!=='none')fc.src=ci.src; else fc.src=useUri?FALLBACK_URI:FALLBACK; }
-    syncFsActs();
-  }
-  var mo=new MutationObserver(syncMeta);
-  ['track-title','track-artist'].forEach(function(id){ var el=$(id); if(el)mo.observe(el,{childList:true,characterData:true,subtree:true}); });
-  var ci0=$('cover-img'); if(ci0)mo.observe(ci0,{attributes:true,attributeFilter:['src','style','class']});
-  var favBtn=$('fav-btn'); if(favBtn)new MutationObserver(syncFsActs).observe(favBtn,{attributes:true,attributeFilter:['class','aria-pressed','style']});
-
-  /* ---------------- fullscreen player ---------------- */
-  var fs=document.createElement('div'); fs.id='fs-player';
-  fs.innerHTML='<div class="fs-top"><button class="fs-icon-btn" id="fs-close">'+svg('chevD')+'</button><span class="fs-now">正在播放</span><span style="width:38px"></span></div>'
-    +'<div class="fs-cover-wrap"><img id="fs-cover" alt=""></div>'
-    +'<div class="fs-titlerow"><div class="fs-titlebox"><div id="fs-title">萨摩耶音乐站</div><div id="fs-artist"></div></div><button class="fs-fav-btn" id="fs-fav" aria-label="收藏">'+svg('heart')+'</button></div>'
-    +'<div id="fs-seek"><div id="fs-seek-track"><div id="fs-seek-fill"></div><div id="fs-seek-dot"></div></div></div>'
-    +'<div class="fs-times"><span id="fs-cur">0:00</span><span id="fs-dur">0:00</span></div>'
-    +'<div class="fs-controls"><button class="fs-side-btn" id="fs-prev">'+svg('prev')+'</button><button id="fs-play">'+svg('play')+'</button><button class="fs-side-btn" id="fs-next">'+svg('next')+'</button></div>'
-    +'<div class="fs-actions">'
-    +'<button class="fs-act" id="fs-mode">'+svg('repeat')+'<span id="fs-mode-label">列表循环</span></button>'
-    +'<button class="fs-act" id="fs-quality">'+svg('chart')+'<span id="fs-quality-label">音质</span></button>'
-    +'<button class="fs-act" id="fs-sleep">'+svg('moon')+'<span>睡眠定时</span></button>'
-    +'<button class="fs-act" id="fs-lyrics">'+svg('mic')+'<span>歌词</span></button>'
-    +'</div>';
-  document.body.appendChild(fs);
-  function fmt(s){ if(!isFinite(s)||s<0)s=0; var m=Math.floor(s/60),ss=Math.floor(s%60); return m+':'+(ss<10?'0':'')+ss; }
-  function syncSeek(){
-    if(!audio)return;
-    var d=audio.duration||0,c=audio.currentTime||0;
-    var pct=d>0?(c/d*100):0;
-    $('fs-seek-fill').style.width=pct+'%'; $('fs-seek-dot').style.left=pct+'%';
-    $('fs-cur').textContent=fmt(c); $('fs-dur').textContent=fmt(d);
-  }
-  if(audio){ audio.addEventListener('timeupdate',syncSeek); audio.addEventListener('loadedmetadata',syncSeek); }
-  function syncFsActs(){
-    var fb=$('fav-btn');
-    var fav=$('fs-fav');
-    if(fav&&fb)fav.classList.toggle('on',fb.classList.contains('active')||fb.getAttribute('aria-pressed')==='true'||/active|is-on|fav-on/.test(fb.className));
-    var act=document.querySelector('.playmode-btn.active');
-    var ml=$('fs-mode-label');
-    if(ml&&act)ml.textContent=act.getAttribute('title')||'列表循环';
-    var qb=$('quality-cycle-btn'), ql=$('fs-quality-label');
-    if(ql&&qb){ var txt=(qb.textContent||'').trim(); if(txt)ql.textContent=txt; }
-  }
-  var fsTimer=null;
-  function openFs(){
-    document.body.classList.add('fs-open','fs-lock');
-    syncMeta(); syncSeek(); syncPlayIcon(); syncFsActs();
-    if(fsTimer)clearInterval(fsTimer);
-    fsTimer=setInterval(function(){ syncSeek(); syncFsActs(); },600);
-  }
-  function closeFs(){
-    document.body.classList.remove('fs-open','fs-lock');
-    fs.style.transform='';
-    if(fsTimer){ clearInterval(fsTimer); fsTimer=null; }
-  }
-  var swipeSwallow=false, swX=null, swY=null;
-  var mpEl=$('mini-player');
-  mpEl.addEventListener('touchstart',function(e){ swX=e.touches[0].clientX; swY=e.touches[0].clientY; },{passive:true});
-  mpEl.addEventListener('touchend',function(e){
-    if(swX==null)return;
-    var dx=e.changedTouches[0].clientX-swX, dy=e.changedTouches[0].clientY-swY; swX=null;
-    if(Math.abs(dx)>=48&&Math.abs(dy)<=36){
-      swipeSwallow=true; setTimeout(function(){ swipeSwallow=false; },350);
-      var b=$(dx<0?'next-btn':'prev-btn'); if(b)b.click();
-    }
-  });
-  mpEl.addEventListener('click',function(){ if(swipeSwallow)return; openFs(); });
-  $('fs-close').addEventListener('click',closeFs);
-  $('fs-play').addEventListener('click',function(){ var b=$('play-btn'); if(b)b.click(); setTimeout(syncPlayIcon,60); });
-  $('fs-prev').addEventListener('click',function(){ var b=$('prev-btn'); if(b)b.click(); });
-  $('fs-next').addEventListener('click',function(){ var b=$('next-btn'); if(b)b.click(); });
-  $('fs-fav').addEventListener('click',function(){ var b=$('fav-btn'); if(b)b.click(); setTimeout(syncFsActs,80); });
-  $('fs-mode').addEventListener('click',function(){
-    var modes=['list','single','shuffle'];
-    var act=document.querySelector('.playmode-btn.active');
-    var cur=act?act.dataset.mode:'list';
-    var nx=modes[(modes.indexOf(cur)+1)%modes.length];
-    var btn=document.querySelector('.playmode-btn[data-mode="'+nx+'"]');
-    if(btn)btn.click();
-    setTimeout(syncFsActs,80);
-  });
-  $('fs-quality').addEventListener('click',function(){ var b=$('quality-cycle-btn'); if(b)b.click(); setTimeout(syncFsActs,120); });
-  $('fs-sleep').addEventListener('click',function(){ var b=$('sleep-btn'); if(b)b.click(); });
-  $('fs-lyrics').addEventListener('click',function(){ closeFs(); var c=$('lyrics-container'); if(c)setTimeout(function(){ c.click(); },60); });
-  var seekEl=$('fs-seek'), seeking=false;
-  function seekTo(clientX){
-    if(!audio||!audio.duration)return;
-    var r=$('fs-seek-track').getBoundingClientRect();
-    var f=(clientX-r.left)/r.width; f=Math.max(0,Math.min(1,f));
-    audio.currentTime=f*audio.duration; syncSeek();
-  }
-  seekEl.addEventListener('pointerdown',function(e){ seeking=true; seekEl.setPointerCapture(e.pointerId); seekTo(e.clientX); });
-  seekEl.addEventListener('pointermove',function(e){ if(seeking)seekTo(e.clientX); });
-  seekEl.addEventListener('pointerup',function(){ seeking=false; });
-  seekEl.addEventListener('pointercancel',function(){ seeking=false; });
-  var ty0=null;
-  fs.addEventListener('touchstart',function(e){ ty0=e.touches[0].clientY; },{passive:true});
-  fs.addEventListener('touchmove',function(e){
-    if(ty0==null)return;
-    var dy=e.touches[0].clientY-ty0;
-    if(dy>0)fs.style.transform='translateY('+dy+'px)';
-    e.preventDefault();
-  },{passive:false});
-  fs.addEventListener('touchend',function(e){
-    if(ty0==null)return;
-    var dy=e.changedTouches[0].clientY-ty0; ty0=null;
-    if(dy>90)closeFs(); else fs.style.transform='';
-  });
-  renderMine();
-  syncMeta();
-  syncPlayIcon();
-})();
-</script>
-
-
-<style id="color-polish">
-/* Color polish (gray release): one accent #fa2d48 + neutral grays.
-   Kills the leftover navy cards, gold texts and blue/purple washes. */
-:root{ --accent-strong:#fa2d48; }
-.track-item{ background:rgba(255,255,255,.045) !important; border:1px solid rgba(255,255,255,.05) !important; box-shadow:none !important; }
-.lossless-pill{ color:#ffffff !important; border-color:rgba(255,255,255,.22) !important; background:rgba(255,255,255,.07) !important; }
-#volume-slider{ accent-color:#ffffff !important; }
-.lyrics-line{ color:rgba(255,255,255,.38); }
-.source-pill,.source-pill.source-netease,.source-pill.source-qq,.source-pill.source-kuwo,.source-pill.source-joox{ color:#e5e5ea !important; background:rgba(255,255,255,.06) !important; }
-#player-status{ color:#d1d1d6 !important; }
-.lyrics-full{ background:#050506 !important; }
-.lyrics-share-btn{ border-color:rgba(255,255,255,.25) !important; background:rgba(255,255,255,.08) !important; color:#ffffff !important; }
-.share-style-chip.active{ border-color:#fa2d48 !important; color:#ffffff !important; background:rgba(250,45,72,.15) !important; }
 </style>
 </body>
 </html>

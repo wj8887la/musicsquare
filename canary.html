@@ -6585,6 +6585,8 @@
    theme-native detail polish (navy + gold kept, surfaces refined). */
 .limit-row{display:none !important}
 .search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-width:thin; padding-right:2px; }
+#gray-toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);z-index:9999;max-width:86vw;padding:10px 18px;border-radius:999px;background:rgba(13,27,62,.92);border:1px solid rgba(240,180,84,.55);color:#f5d9a8;font-size:14px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .3s ease,transform .3s ease;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#gray-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (max-width:900px){ .search-results-mini{ max-height:64vh !important; } }
 .search-mini-item,.track-item{
   border-radius:14px !important;
@@ -6626,21 +6628,38 @@ body{ -webkit-tap-highlight-color:transparent; }
   document.addEventListener('pointermove',function(e){ if(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12) moved=true; },true);
   document.addEventListener('click',function(e){ if(moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); moved=false; } },true);
 
-  // after a fresh search: jump straight to the results; zero results flash the stats line once
-  var wantJump=false;
-  var sBtn=document.getElementById('search-btn'); if(sBtn) sBtn.addEventListener('click',function(){ wantJump=true; });
-  var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('keydown',function(e){ if(e.key==='Enter') wantJump=true; });
+  // after a fresh search: jump straight to the results; zero results flash the stats line once.
+  // iOS Safari scrolls back to the focused input when the keyboard closes, so the jump
+  // retries for ~1.6s until the results actually sit at the top of the screen.
+  var wantJump=false, jumpUserTouched=false;
+  function armJump(){ wantJump=true; jumpUserTouched=false; }
+  var sBtn=document.getElementById('search-btn'); if(sBtn){ sBtn.addEventListener('click',armJump); sBtn.addEventListener('pointerdown',armJump); }
+  var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('keydown',function(e){ if(e.key==='Enter') armJump(); });
+  document.addEventListener('pointerdown',function(){ if(wantJump) jumpUserTouched=true; },true);
+  function jumpToResults(){
+    if(!wantJump||jumpUserTouched){ wantJump=false; return; }
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; return; }
+      list.scrollIntoView({behavior:'smooth',block:'start'});
+      var top=list.getBoundingClientRect().top;
+      if((top>-80&&top<260)||tries>8){ clearInterval(iv); wantJump=false; }
+    },180);
+  }
   new MutationObserver(function(){
     if(window.__suppressJump){ wantJump=false; return; }
     if(!wantJump) return;
-    if(list.children.length){ wantJump=false; setTimeout(function(){ list.scrollIntoView({behavior:'smooth',block:'start'}); },60); }
+    if(list.children.length) jumpToResults();
   }).observe(list,{childList:true});
   var stEl=document.getElementById('search-status');
   if(stEl) new MutationObserver(function(){
+    var tx=stEl.textContent||'';
+    if(/搜索中|正在搜索|searching/i.test(tx)) armJump();
     if(!wantJump) return;
-    if(/完成|complete/i.test(stEl.textContent||'')){
-      wantJump=false;
-      if(!list.children.length){ var row=document.querySelector('.search-stats'); if(row){ row.classList.add('flash'); setTimeout(function(){ row.classList.remove('flash'); },2600); } }
+    if(/完成|complete/i.test(tx)){
+      if(list.children.length){ jumpToResults(); }
+      else { wantJump=false; var row=document.querySelector('.search-stats'); if(row){ row.classList.add('flash'); setTimeout(function(){ row.classList.remove('flash'); },2600); } }
     }
   }).observe(stEl,{childList:true,characterData:true,subtree:true});
 
@@ -6668,6 +6687,22 @@ body{ -webkit-tap-highlight-color:transparent; }
     if(!rows.length) return;
     var t=rows[Math.floor(Math.random()*rows.length)];
     var pb=t.querySelector('.row-play-btn'); (pb||t).click();
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      if(audioEl&&!audioEl.paused){
+        clearInterval(iv);
+        var title=((document.getElementById('track-title')||{}).textContent||'').trim();
+        showGrayToast('随机播放：'+title);
+      } else if(tries>14) clearInterval(iv);
+    },300);
+  }
+  function showGrayToast(msg){
+    var el=document.getElementById('gray-toast');
+    if(!el){ el=document.createElement('div'); el.id='gray-toast'; document.body.appendChild(el); }
+    el.textContent=msg;
+    el.classList.add('on');
+    setTimeout(function(){ el.classList.remove('on'); },3400);
   }
   if(audioEl){
     audioEl.addEventListener('play',function(){ hasPlayed=true; userStopped=false; if(idleTimer){ clearTimeout(idleTimer); idleTimer=0; } });

@@ -5331,7 +5331,29 @@
     const lt = { ws:null, role:null, wantRole:null, code:null, peers:1, pendingPick:null, lastPickAt:0,
                  lastUid:'', lastState:null, hbTimer:null, watchTimer:null, paintTimer:null,
                  intentionalClose:false, applyingPick:false, hostAway:false, connState:'off',
-                 backoff:0, reconnectTimer:null, lastCover:'', autoOpen:false };
+                 backoff:0, reconnectTimer:null, lastCover:'', autoOpen:false,
+                 serverOffset:0, pingAt:0, pendingShared:null, sharedTimer:null, joinTimer:null };
+    const LT_SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAANAAAF/gAvLy8vLy8vQUFBQUFBQUFSUlJSUlJSUmNjY2NjY2N1dXV1dXV1dYaGhoaGhoaGl5eXl5eXl6mpqampqampurq6urq6urrLy8vLy8vL3d3d3d3d3d3u7u7u7u7u7v////////8AAAAATGF2YzYyLjI4AAAAAAAAAAAAAAAAJASSAAAAAAAABf5Vs5qDAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMQpg8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxFMDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDEfIPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMSmA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxM+DwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
+    function ltServerNow(){ return Date.now() + (lt.serverOffset || 0); }
+    function ltExpected(m){
+      if(!m) return 0;
+      const base = (typeof m.expectedPos === 'number') ? m.expectedPos : (m.pos || 0);
+      return m.playing ? base + Math.max(0, (ltServerNow() - (m.srvTs || ltServerNow())) / 1000) : (m.pos || 0);
+    }
+    function ltPrimeAudio(){
+      // Mobile browsers block programmatic play() until the audio element
+      // has been unlocked by a user gesture. Prime it inside the join tap
+      // with a silent clip, or host-driven playback later stays silent.
+      try{
+        const a = dom.audio; if(!a) return;
+        if(!a.paused) return; // already playing: already unlocked
+        a.src = LT_SILENT;
+        const done = ()=>{ try{ if(a.src && a.src.indexOf('data:audio') === 0){ a.pause(); a.removeAttribute('src'); a.load(); } }catch(e){} };
+        const pr = a.play();
+        if(pr && pr.then) pr.then(()=>setTimeout(done, 150)).catch(()=>{});
+        else setTimeout(done, 150);
+      }catch(e){}
+    }
     let ltBtn=null, ltBar=null, ltBarText=null, ltModal=null, ltFull=null;
 
     function ltGenCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
@@ -5340,9 +5362,11 @@
       const tr = state.currentTrack;
       let wire = tr ? serializeTrack(tr) : null;
       if(wire && tr){
-        // Share the already-resolved stream URL + lyrics so the guest can
-        // start instantly instead of re-resolving through the source API
-        // (that round trip was the biggest source of sync delay).
+        // Share lyrics (harmless) and the resolved stream URL. Per the
+        // NeriPlayer-LTW pattern the shared URL is only a FALLBACK: the
+        // guest resolves locally first, because a URL resolved for the
+        // host's device/network can be dead on the guest's (IP-bound
+        // vkeys) — that was the "guest has no sound" bug.
         if(tr.audioUrl) wire.audioUrl = tr.audioUrl;
         if(tr.lrc) wire.lrc = tr.lrc;
       }
@@ -5448,11 +5472,18 @@
       if(artistEl) artistEl.textContent = tr ? (tr.artist || '') : '';
       const cover = document.getElementById('ltf-cover');
       const ph = document.getElementById('ltf-cover-ph');
-      const src = tr && tr.cover ? tr.cover : '';
+      // Fall back to the site avatar so the room page never looks like a
+      // dead black screen when no track/cover is loaded yet.
+      const src = tr && tr.cover ? tr.cover : 'samoyed-toon.gif';
       if(cover && src !== lt.lastCover){
         lt.lastCover = src;
-        if(src){ cover.src = src; cover.style.display='block'; if(ph) ph.style.display='none'; }
-        else{ cover.style.display='none'; if(ph) ph.style.display='flex'; }
+        cover.src = src; cover.style.display='block'; if(ph) ph.style.display='none';
+      }
+      const unlockBtn = document.getElementById('ltf-unlock');
+      if(unlockBtn){
+        const need = lt.role==='guest' && lt.lastState && lt.lastState.playing && dom.audio && dom.audio.paused && !!dom.audio.src;
+        const want = need ? 'block' : 'none';
+        if(unlockBtn.style.display !== want) unlockBtn.style.display = want;
       }
       if(cover) cover.classList.toggle('ltf-spinning', !!(dom.audio && !dom.audio.paused && !dom.audio.ended));
       const a = dom.audio;
@@ -5477,6 +5508,9 @@
       catch(e){ ltScheduleReconnect(); return; }
       lt.ws = ws;
       ws.onmessage = (ev)=>{ let m; try{ m = JSON.parse(ev.data); }catch(e){ return; } ltOnMsg(m); };
+      lt.pingAt = Date.now();
+      if(lt.joinTimer) clearTimeout(lt.joinTimer);
+      lt.joinTimer = setTimeout(()=>{ if(lt.connState !== 'on' && lt.code) showToast('连接较慢，仍在重试…一直连不上请检查网络后重新加入'); }, 8000);
       ws.onclose = ()=>{ if(lt.ws === ws){ lt.ws = null; } if(!lt.intentionalClose && lt.code) ltScheduleReconnect(); else { lt.connState='off'; ltPaintAll(); } };
       ws.onerror = ()=>{ try{ ws.close(); }catch(e){} };
       ltPaintAll();
@@ -5499,6 +5533,8 @@
     function ltOnMsg(m){
       if(m.t==='welcome'){
         lt.role = m.role; lt.peers = m.peers || 1; lt.backoff = 0; lt.connState = 'on';
+        if(lt.joinTimer){ clearTimeout(lt.joinTimer); lt.joinTimer = null; }
+        lt.pingAt = Date.now(); ltSend({ t:'ping' });
         if(m.role === 'host') lt.hostAway = false;
         ltSaveSession();
         ltShowRoom(); ltPaintAll();
@@ -5516,12 +5552,22 @@
       else if(m.t==='host-away'){ if(lt.role==='guest'){ lt.hostAway = true; showToast('房主暂时离开，等待重连'); ltPaintAll(); } }
       else if(m.t==='host-back'){ lt.hostAway = false; if(lt.role==='guest') showToast('房主回来了'); ltPaintAll(); }
       else if(m.t==='host-left'){ showToast('房间已结束'); ltExit(true); }
+      else if(m.t==='pong'){
+        if(m.srvTs && lt.pingAt){
+          const now = Date.now();
+          const off = m.srvTs - (lt.pingAt + now) / 2;
+          lt.serverOffset = lt.serverOffset ? (lt.serverOffset * 0.6 + off * 0.4) : off;
+        }
+      }
     }
     function ltCleanup(){
       // NOTE: hbTimer/watchTimer/paintTimer are global loops started once in
       // ltInit and no-op outside a room; do NOT clear them here or a rejoin
       // would lose heartbeat + track-change broadcasts.
       if(lt.reconnectTimer){ clearTimeout(lt.reconnectTimer); lt.reconnectTimer = null; }
+      if(lt.sharedTimer){ clearTimeout(lt.sharedTimer); lt.sharedTimer = null; }
+      if(lt.joinTimer){ clearTimeout(lt.joinTimer); lt.joinTimer = null; }
+      lt.pendingShared = null; lt.serverOffset = 0;
       lt.role = null; lt.wantRole = null; lt.code = null; lt.pendingPick = null; lt.lastUid = ''; lt.lastState = null;
       lt.hostAway = false; lt.connState = 'off'; lt.backoff = 0;
       try{ sessionStorage.removeItem(LT_STORE_KEY); }catch(e){}
@@ -5537,21 +5583,24 @@
       if(!silent) showToast('已退出一起听');
     }
 
-    function ltApplyState(m){
+    function ltApplyState(m, force){
       if(lt.role!=='guest' || !m || !m.track) return;
       const audio = dom.audio; if(!audio) return;
-      const expected = m.playing ? m.pos + Math.max(0, (Date.now() - (m.srvTs || m.ts || Date.now())) / 1000) : m.pos;
+      const expected = ltExpected(m);
       const cur = state.currentTrack;
       if(!cur || cur.uid !== m.track.uid){
         const tr = deserializeTrack(m.track);
         if(!tr) return;
-        if(m.track.audioUrl){ tr.audioUrl = m.track.audioUrl; tr.detailsLoaded = true; }
         if(m.track.lrc){ tr.lrc = m.track.lrc; }
+        // Local-first resolution; host-shared URL kept as fallback only.
+        lt.pendingShared = m.track.audioUrl ? { uid: m.track.uid, url: m.track.audioUrl } : null;
+        if(lt.sharedTimer){ clearTimeout(lt.sharedTimer); lt.sharedTimer = null; }
+        if(lt.pendingShared) lt.sharedTimer = setTimeout(()=>ltTrySharedFallback(m.track.uid), 2800);
         Promise.resolve(playTrack(tr, { type:'results', index:-1, playlistId:null })).then(()=>{
           const align = ()=>{
-            try{ audio.currentTime = Math.max(0, expected); }catch(e){}
+            try{ audio.currentTime = Math.max(0, ltExpected(lt.lastState || m)); }catch(e){}
             if(m.playing) audio.play().catch(()=>{});
-            setTimeout(()=>{ if(lt.lastState) ltApplyState(lt.lastState); }, 1200);
+            setTimeout(()=>{ if(lt.lastState) ltApplyState(lt.lastState, true); }, 1200);
           };
           if(audio.readyState >= 1) align();
           else audio.addEventListener('loadedmetadata', align, { once:true });
@@ -5560,24 +5609,107 @@
       }
       if(m.playing && audio.paused) audio.play().catch(()=>{});
       if(!m.playing && !audio.paused) audio.pause();
-      // Sync strategy: hard-seek only on big drift (>2.5s); for small drift
-      // nudge playbackRate so the guest glides back in sync without the
-      // audible jump + rebuffer that constant seeking caused. (Phone clock
-      // skew makes the projected position imperfect; rate-sync tolerates it.)
+      // Sync strategy: event-driven applies (track start, play/pause flips)
+      // may hard-seek precisely (force, >0.7s); steady-state applies only
+      // hard-seek on big drift (>2.5s) and otherwise nudge playbackRate so
+      // the guest glides back without audible jumps or rebuffering.
       const drift = expected - (audio.currentTime || 0);
-      if(Math.abs(drift) > 2.5){ try{ audio.currentTime = expected; }catch(e){} try{ audio.playbackRate = 1; }catch(e){} }
-      else if(Math.abs(drift) > 0.4){ try{ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }catch(e){} }
-      else { try{ audio.playbackRate = 1; }catch(e){} }
+      if(force){
+        if(Math.abs(drift) > 0.7){ try{ audio.currentTime = expected; }catch(e){} try{ audio.playbackRate = 1; }catch(e){} }
+        else if(Math.abs(drift) > 0.4){ try{ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }catch(e){} }
+        else { try{ audio.playbackRate = 1; }catch(e){} }
+      } else {
+        if(Math.abs(drift) > 2.5){ try{ audio.currentTime = expected; }catch(e){} try{ audio.playbackRate = 1; }catch(e){} }
+        else if(Math.abs(drift) > 0.4){ try{ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }catch(e){} }
+        else { try{ audio.playbackRate = 1; }catch(e){} }
+      }
+    }
+    function ltTrySharedFallback(uid){
+      const sh = lt.pendingShared;
+      lt.sharedTimer = null;
+      if(!sh || sh.uid !== uid) return;
+      const a = dom.audio; if(!a) return;
+      const cur = state.currentTrack;
+      if(!cur || cur.uid !== uid) return;
+      if(!a.paused && a.readyState >= 3){ lt.pendingShared = null; return; } // local path is fine
+      cur.audioUrl = sh.url; cur.urlAt = Date.now(); cur.detailsLoaded = true;
+      lt.pendingShared = null;
+      try{ a.src = sh.url; }catch(e){}
+      if(lt.lastState){ try{ a.currentTime = Math.max(0, ltExpected(lt.lastState)); }catch(e){} }
+      a.play().catch(()=>{});
     }
     function ltGuestRateSync(){
       if(lt.role !== 'guest' || !lt.lastState || !lt.lastState.track) return;
       const audio = dom.audio; if(!audio || audio.paused) return;
       const m = lt.lastState;
       if(!m.playing) return;
-      const expected = m.pos + Math.max(0, (Date.now() - (m.srvTs || m.ts || Date.now())) / 1000);
+      const expected = ltExpected(m);
       const drift = expected - (audio.currentTime || 0);
       if(Math.abs(drift) <= 0.4){ if(audio.playbackRate !== 1) audio.playbackRate = 1; }
       else if(Math.abs(drift) <= 2.5){ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }
+    }
+    async function ltRoomSearch(kw){
+      const box = document.getElementById('ltf-results');
+      if(!box) return;
+      if(!kw){ showToast('先输入歌名或歌手'); return; }
+      box.innerHTML = '<div class="ltf-feed-item">搜索中…</div>';
+      // Reuse the app's per-source search functions; they append into
+      // state.searchResults, so snapshot and restore it around the call.
+      const prev = state.searchResults;
+      state.searchResults = [];
+      const tasks = [];
+      let enabled = [];
+      try{ enabled = Object.keys(state.enabledSources).filter(k=>state.enabledSources[k]); }catch(e){}
+      if(!enabled.length) enabled = ['netease'];
+      for(const s of enabled){
+        try{
+          if(s==='netease') tasks.push(searchNetease(kw, 1, 8));
+          else if(s==='qq') tasks.push(searchQQ(kw, 8));
+          else if(s==='kuwo') tasks.push(searchKuwo(kw, 8));
+          else if(s==='joox') tasks.push(searchJoox(kw, 8));
+        }catch(e){}
+      }
+      try{ await Promise.allSettled(tasks); }catch(e){}
+      let found = state.searchResults.slice(0, 12);
+      state.searchResults = prev;
+      // The per-source searches skip tracks already in state.trackMap
+      // (e.g. songs from the user's own library); surface those too.
+      if(found.length < 12){
+        const kwl = kw.toLowerCase();
+        const seen = new Set(found.map(t=>t.uid));
+        try{
+          state.trackMap.forEach(tr=>{
+            if(found.length >= 12 || !tr || !tr.uid || seen.has(tr.uid)) return;
+            if((tr.title || '').toLowerCase().includes(kwl) || (tr.artist || '').toLowerCase().includes(kwl)){ found.push(tr); seen.add(tr.uid); }
+          });
+        }catch(e){}
+      }
+      box.innerHTML = '';
+      if(!found.length){ box.innerHTML = '<div class="ltf-feed-item">没搜到，换个关键词试试</div>'; return; }
+      found.forEach(tr=>{
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'ltf-result-row';
+        const main = document.createElement('span');
+        main.className = 'ltf-result-main';
+        main.textContent = (tr.title || '') + (tr.artist ? ' · ' + tr.artist : '');
+        const tag = document.createElement('span');
+        tag.className = 'ltf-result-tag';
+        tag.textContent = lt.role==='host' ? '播放' : '点播';
+        row.appendChild(main);
+        row.appendChild(tag);
+        row.addEventListener('click', ()=>{
+          if(lt.role==='host'){
+            try{ playTrack(tr, { type:'results', index:-1, playlistId:null }); }catch(e){}
+            showToast('正在播放《' + (tr.title || '') + '》');
+          } else {
+            ltSend({ t:'pick', track: serializeTrack(tr) });
+            ltAddFeed('已点播《' + (tr.title || '') + '》，房主当前歌曲结束后播放');
+            showToast('已点播《' + (tr.title || '') + '》，房主当前歌曲结束后播放');
+          }
+        });
+        box.appendChild(row);
+      });
     }
     function ltOnPick(raw){
       if(lt.role!=='host' || !raw) return;
@@ -5646,6 +5778,7 @@
           const v = (document.getElementById('lt-code-input').value || '').trim().toUpperCase();
           if(v.length < 4){ showToast('先输入房间码'); return; }
           lt.autoOpen = true;
+          ltPrimeAudio(); // unlock the audio element inside this tap (guest sound fix)
           ltConnect(v, 'guest');
         });
         document.getElementById('lt-reopen').addEventListener('click', ()=>{ ltModal.classList.remove('show'); ltOpenFull(); });
@@ -5671,6 +5804,12 @@
               '<button id="ltf-next" class="btn btn-secondary btn-icon" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>' +
             '</div>' +
             '<div id="ltf-status" class="lt-desc"></div>' +
+            '<button id="ltf-unlock" class="btn" type="button" style="display:none;width:100%;">🔊 点这里开启声音</button>' +
+            '<div class="ltf-searchrow">' +
+              '<input id="ltf-search-input" class="input" type="text" placeholder="在房间里搜歌…" enterkeyhint="search" autocomplete="off">' +
+              '<button id="ltf-search-btn" class="btn btn-secondary" type="button">搜索</button>' +
+            '</div>' +
+            '<div id="ltf-results"></div>' +
             '<div id="ltf-feed"></div>' +
           '</div>' +
           '<div class="ltf-foot">' +
@@ -5696,6 +5835,13 @@
         document.getElementById('ltf-next').addEventListener('click', ()=>{ if(lt.role==='host') playNext(1); });
         document.getElementById('ltf-pick').addEventListener('click', ()=>ltCloseFull());
         document.getElementById('ltf-end').addEventListener('click', ()=>ltExit(false));
+        document.getElementById('ltf-unlock').addEventListener('click', ()=>{ if(dom.audio) dom.audio.play().catch(()=>{}); });
+        const sInput = document.getElementById('ltf-search-input');
+        const doSearch = ()=>ltRoomSearch(((sInput && sInput.value) || '').trim());
+        document.getElementById('ltf-search-btn').addEventListener('click', doSearch);
+        if(sInput) sInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); doSearch(); } });
+        const coverEl = document.getElementById('ltf-cover');
+        if(coverEl) coverEl.addEventListener('error', ()=>{ coverEl.style.display='none'; const ph = document.getElementById('ltf-cover-ph'); if(ph) ph.style.display='flex'; });
         const chatInput = document.getElementById('ltf-chat-input');
         const doSend = ()=>{ if(chatInput){ ltSendChat(chatInput.value); chatInput.value = ''; } };
         document.getElementById('ltf-chat-send').addEventListener('click', doSend);
@@ -5718,8 +5864,9 @@
 
     function ltInit(){
       if(!dom.audio || !document.querySelector('.player-actions')){ setTimeout(ltInit, 300); return; }
-      ltBuildUI();
+      try{ ltBuildUI(); }catch(e){ console.error('lt build failed', e); }
       dom.audio.addEventListener('play', ()=>{ ltBroadcast(); ltPaintPlayer(); });
+      dom.audio.addEventListener('playing', ()=>{ if(lt.role==='guest' && lt.lastState) ltApplyState(lt.lastState, true); });
       dom.audio.addEventListener('pause', ()=>{ ltBroadcast(); ltPaintPlayer(); });
       dom.audio.addEventListener('seeked', ()=>ltBroadcast());
       dom.audio.addEventListener('ended', ()=>{
@@ -5739,7 +5886,7 @@
         }
         ltPaintPlayer();
       }, 1000);
-      lt.hbTimer = setInterval(()=>{ ltBroadcast(); ltSend({ t:'ping' }); }, 5000);
+      lt.hbTimer = setInterval(()=>{ ltBroadcast(); lt.pingAt = Date.now(); ltSend({ t:'ping' }); }, 5000);
       lt.paintTimer = setInterval(()=>{ ltPaintPlayer(); ltGuestRateSync(); }, 500);
       document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') ltReconnectNow(); });
       window.addEventListener('online', ()=>ltReconnectNow());
@@ -7165,6 +7312,14 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .ltf-chat-name{ font-size:11px; color:var(--text-sub); flex:none; padding-top:5px; }
 .ltf-chat-bubble{ font-size:14px; line-height:1.45; padding:7px 11px; border-radius:14px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.07); max-width:78%; word-break:break-word; }
 .ltf-chat-row.me .ltf-chat-bubble{ background:rgba(250,45,72,.22); border-color:rgba(250,45,72,.35); }
+/* ===== Room search + unlock (v84.2) ===== */
+.ltf-searchrow{ display:flex; gap:8px; width:100%; }
+.ltf-searchrow .input{ flex:1; }
+#ltf-results{ display:flex; flex-direction:column; gap:6px; width:100%; }
+.ltf-result-row{ display:flex; align-items:center; gap:10px; width:100%; padding:11px 13px; border-radius:12px; border:1px solid rgba(255,255,255,.08); background:rgba(255,255,255,.06); color:var(--text-main); font-size:14px; cursor:pointer; text-align:left; }
+.ltf-result-main{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ltf-result-tag{ flex:none; font-size:12px; font-weight:700; color:#fa2d48; }
+#ltf-unlock{ margin:2px 0; }
 </style>
 </body>
 </html>

@@ -6604,12 +6604,16 @@ body{ -webkit-tap-highlight-color:transparent; }
     }
   },{passive:true});
 
-  // scroll-vs-tap guard: a press that turns into a scroll must not click the row on release
+  // scroll-vs-tap guard: a press that turns into a scroll must not click the row on release.
+  // Distance is judged at pointerup as well as during move, so a flick that ends far
+  // from where it started is suppressed even when no move events were delivered.
   var SEL='.search-results-mini,.playlist-list,.lyrics-container,#lyrics-full';
-  var sx=0, sy=0, moved=false;
-  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; } },true);
-  document.addEventListener('pointermove',function(e){ if(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12) moved=true; },true);
-  document.addEventListener('click',function(e){ if(moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); moved=false; } },true);
+  var sx=0, sy=0, moved=false, armed=false;
+  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; armed=true; } },true);
+  document.addEventListener('pointermove',function(e){ if(armed&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)) moved=true; },true);
+  document.addEventListener('pointerup',function(e){ if(armed&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)) moved=true; },true);
+  document.addEventListener('pointercancel',function(){ armed=false; moved=false; },true);
+  document.addEventListener('click',function(e){ if(armed&&moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); } if(e.target.closest(SEL)){ armed=false; moved=false; } },true);
 
   // after a fresh search: jump straight to the results; zero results flash the stats line once.
   // iOS Safari scrolls back to the focused input when the keyboard closes, so the jump
@@ -6766,5 +6770,50 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
   if(input) input.addEventListener('input',function(){ [].forEach.call(list.querySelectorAll('.search-mini-item'),function(it){ it.style.display=''; }); });
 })();
 </script>
+<style id="matcha-theme">
+/* Matcha-gray theme: muted green-gray surfaces, fixed matcha accents.
+   The cover hue no longer drives the chrome; it only lives on the disc itself. */
+body{ background:#10130e !important; }
+body::after{ content:''; position:fixed; inset:0; background:rgba(110,130,95,.10); pointer-events:none; z-index:0; }
+.amb-layer{ filter:saturate(.5) brightness(.36) !important; }
+.app{ background:linear-gradient(180deg,#181d15,#12160f) !important; color:#edf2e6 !important; border-color:rgba(196,214,182,.10) !important; }
+.site-header,.panel{ background:rgba(31,38,28,.86) !important; border-color:rgba(196,214,182,.12) !important; }
+.panel-title,.section-title{ color:#eef4e2 !important; }
+.cover-wrap{ box-shadow:0 18px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(196,214,182,.14) !important; }
+.track-item,.search-mini-item{ background:rgba(52,64,45,.35) !important; border-color:rgba(196,214,182,.07) !important; }
+.track-item.active,.track-item.playing{ background:rgba(163,189,147,.18) !important; }
+.progress-bar,#progress-bar{ background:linear-gradient(90deg,#86a878,#c9deb6) !important; }
+.progress-track{ background:rgba(220,232,205,.16) !important; }
+.play-btn{ background:#f2f6ea !important; color:#1d241a !important; box-shadow:0 10px 30px rgba(0,0,0,.5) !important; }
+#search-btn{ background:#74956a !important; color:#fff !important; }
+#search-input{ background:rgba(52,64,45,.45) !important; color:#edf2e6 !important; border-color:rgba(196,214,182,.10) !important; }
+.source-chip input[type="checkbox"]:checked{ background:#86a878 !important; }
+.playlist-tab.active,.lang-btn.active,.seg-btn.active{ background:#dde8cd !important; color:#20261c !important; }
+.quality-badge,.quality-label{ color:#cfe2ba !important; border-color:rgba(198,220,178,.45) !important; }
+.lyrics-line{ color:#8b9680 !important; }
+.lyrics-line.active{ color:#f4f8ec !important; }
+.modal{ background:rgba(31,38,28,.95) !important; border-color:rgba(196,214,182,.14) !important; }
+.quality-menu,.share-menu,#fold-bar{ background:rgba(38,47,34,.95) !important; border-color:rgba(196,214,182,.12) !important; color:#e6edda !important; }
+#toast{ background:rgba(38,47,34,.96) !important; color:#eef4e2 !important; border:1px solid rgba(196,214,182,.16) !important; }
+::-webkit-scrollbar-thumb{ background:#3a4634 !important; }
+</style>
+<style id="perf-mode">
+/* Strongest practical performance pass for this single-file app:
+   cheaper compositing (less backdrop blur, no blur/shadow on repeated rows),
+   content-visibility so long lists skip off-screen rendering, layer promotion
+   for the ambient crossfade and the spinning cover, no tap-delay. */
+.panel,.site-header{ backdrop-filter:blur(12px) !important; -webkit-backdrop-filter:blur(12px) !important; }
+.modal{ backdrop-filter:blur(14px) !important; -webkit-backdrop-filter:blur(14px) !important; }
+.track-item,.search-mini-item{ backdrop-filter:none !important; -webkit-backdrop-filter:none !important; box-shadow:none !important; content-visibility:auto; contain-intrinsic-size:auto 76px; }
+.search-mini-item{ contain-intrinsic-size:auto 90px; }
+.amb-layer{ will-change:opacity; transform:translateZ(0); }
+#lyrics-inner{ scroll-behavior:auto !important; }
+#cover-img.is-spinning{ will-change:transform; }
+button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:manipulation; }
+@media (prefers-reduced-motion: reduce){
+  #cover-img.is-spinning{ animation:none !important; }
+  .search-mini-item,.track-item{ animation:none !important; }
+}
+</style>
 </body>
 </html>

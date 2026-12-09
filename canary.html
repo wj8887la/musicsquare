@@ -3987,6 +3987,7 @@
           playNext('next');
           return;
         }
+        state.wantPlay=false;
         showToast(t('toastPlayError'));
         dom.playerStatus.textContent=t('playerStatusIdle');
       }catch(e){
@@ -4072,12 +4073,34 @@
       }catch(e){}
     }
 
+    // Background self-healing: state.wantPlay records the USER's intent to
+    // be playing. iOS pauses the element on audio-session interruptions
+    // (switching apps, notification sounds, Siri) without any user action;
+    // those pauses arrive as ordinary 'pause' events and used to strand
+    // playback for good. scheduleResume retries play() a couple of times
+    // per pause streak, then stands down until a real 'play' happens.
+    function scheduleResume(){
+      if(!state.wantPlay||!state.currentTrack)return;
+      if(state.resumeAttempts>=2)return;
+      const now=Date.now();
+      if(state.lastResumeTry&&now-state.lastResumeTry<1500)return;
+      state.lastResumeTry=now;
+      state.resumeAttempts=(state.resumeAttempts||0)+1;
+      setTimeout(()=>{
+        if(state.wantPlay&&dom.audio.paused&&!dom.audio.ended&&dom.audio.src){
+          dom.audio.play().catch(()=>{});
+        }
+      },400);
+    }
+    window.__samoyeSetWantPlay=function(v){ state.wantPlay=!!v; };
+
     async function playTrack(track,context){
       if(!track)return;
       const wasAuto=state.autoNav; state.autoNav=false;
       state.failedSkip=false;
       if(!wasAuto){ state.failedKeys.delete(trackFailKey(track)); state.nextShuffleIdx=null; }
       state.currentTrack=track;
+      state.wantPlay=true; state.resumeAttempts=0;
       state.playContext=context||state.playContext;
 
       const applyUI=()=>{
@@ -4127,7 +4150,7 @@
           // background details refresh (below) quietly re-resolves it.
           dom.audio.src=track.audioUrl;
           const pr=dom.audio.play();
-          if(pr&&pr.catch)pr.catch(()=>{});
+          if(pr&&pr.catch)pr.catch(()=>{ scheduleResume(); });
           state.isPlaying=true;
           dom.playBtn.innerHTML=ICON_PAUSE;
           dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -4145,7 +4168,7 @@
           renderLyrics();
           if(!track.audioUrl){handlePlayFailure(track);return;}
           dom.audio.src=track.audioUrl;
-          await dom.audio.play();
+          await dom.audio.play().catch(()=>{ scheduleResume(); });
           state.isPlaying=true;
           dom.playBtn.innerHTML=ICON_PAUSE;
           dom.playerStatus.textContent=t('playerStatusPlaying');
@@ -4229,13 +4252,14 @@
         if(state.returnContext){ state.playContext=state.returnContext; state.returnContext=null; }
         else state.playContext={type:'results',index:-1,playlistId:null};
       }
-      const list=getActiveList(); if(!list.length)return;
+      const list=getActiveList(); if(!list.length){ state.wantPlay=false; return; }
       let idx=state.playContext.index ?? -1;
       if(idx<0||idx>=list.length)idx=0;
 
       if(state.playMode==='single'&&!state.failedSkip){
+        state.wantPlay=true;
         dom.audio.currentTime=0;
-        dom.audio.play().catch(()=>{});
+        dom.audio.play().catch(()=>{ scheduleResume(); });
         return;
       }
       if(state.playMode==='shuffle'){
@@ -4258,7 +4282,7 @@
           idx = (idx + (direction==='prev'?-1:1) + list.length) % list.length;
           guard++;
         }
-        if(guard>=list.length){ showToast(t('toastPlayError')); return; }
+        if(guard>=list.length){ state.wantPlay=false; showToast(t('toastPlayError')); return; }
       }
       state.autoNav=true;
       playFromList(state.playContext.type,idx,state.playContext.playlistId);
@@ -4269,8 +4293,8 @@
         if(state.currentTrack)playTrack(state.currentTrack,state.playContext);
         return;
       }
-      if(state.isPlaying)dom.audio.pause();
-      else dom.audio.play().catch(e=>console.error(e));
+      if(state.isPlaying){ state.wantPlay=false; dom.audio.pause(); }
+      else { state.wantPlay=true; state.resumeAttempts=0; dom.audio.play().catch(e=>console.error(e)); }
     }
 
     function toggleFavoriteCurrent(){
@@ -5202,6 +5226,7 @@
       dom.audio.addEventListener('play',()=>{
         dom.coverImg.classList.add('is-spinning');
         state.isPlaying=true;
+        state.wantPlay=true; state.resumeAttempts=0;
         setTimeout(()=>{ try{ prefetchNext(); }catch(e){} },300);
         try{ if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'; }catch(e){}
         dom.playBtn.innerHTML=ICON_PAUSE;
@@ -5216,6 +5241,9 @@
         dom.playerStatus.textContent=t('playerStatusPaused');
         audioLevel = 0;
         updateRowPlayIcons();
+        // A pause the user did not ask for (audio-session interruption in
+        // another app) has wantPlay still set: try to win playback back.
+        scheduleResume();
       });
       dom.audio.addEventListener('ended',()=>{
         audioLevel = 0;
@@ -5238,9 +5266,9 @@
       });
 
       document.addEventListener('visibilitychange',()=>{
-        if(document.hidden||!state.isPlaying)return;
+        if(document.hidden||!state.wantPlay)return;
         if(dom.audio.ended){ playNext('next'); }
-        else if(dom.audio.paused&&dom.audio.src){ dom.audio.play().catch(()=>{}); }
+        else if(dom.audio.paused&&dom.audio.src){ state.resumeAttempts=0; dom.audio.play().catch(()=>{}); }
       });
       if('mediaSession' in navigator){
         try{
@@ -5954,12 +5982,12 @@
       function sleepTickFn(){
         if(sleepMode==='mins'){
           var left=sleepEndAt-Date.now();
-          if(left<=0){ audioEl.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
+          if(left<=0){ if(window.__samoyeSetWantPlay)window.__samoyeSetWantPlay(false); audioEl.pause(); stopSleep(true); toast('定时关闭：已停止播放'); return; }
           if(left<=20000&&sleepBaseVol!=null){ try{ audioEl.volume=Math.max(0, sleepBaseVol*(left/20000)); }catch(e){} }
           paintSleep();
         }else if(sleepMode==='track'){
           var a=audioEl;
-          if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
+          if(a.duration&&!a.paused&&(a.duration-a.currentTime)<0.45){ if(window.__samoyeSetWantPlay)window.__samoyeSetWantPlay(false); a.pause(); stopSleep(false); toast('本曲播完，定时关闭'); }
         }
       }
       // v80: in-page modal instead of window.prompt() — same WebView

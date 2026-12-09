@@ -5331,14 +5331,22 @@
     const lt = { ws:null, role:null, wantRole:null, code:null, peers:1, pendingPick:null, lastPickAt:0,
                  lastUid:'', lastState:null, hbTimer:null, watchTimer:null, paintTimer:null,
                  intentionalClose:false, applyingPick:false, hostAway:false, connState:'off',
-                 backoff:0, reconnectTimer:null, lastCover:'' };
+                 backoff:0, reconnectTimer:null, lastCover:'', autoOpen:false };
     let ltBtn=null, ltBar=null, ltBarText=null, ltModal=null, ltFull=null;
 
     function ltGenCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
     function ltSend(o){ if(lt.ws && lt.ws.readyState===1){ try{ lt.ws.send(JSON.stringify(o)); }catch(e){} } }
     function ltStateMsg(){
       const tr = state.currentTrack;
-      return { t:'state', track: tr ? serializeTrack(tr) : null,
+      let wire = tr ? serializeTrack(tr) : null;
+      if(wire && tr){
+        // Share the already-resolved stream URL + lyrics so the guest can
+        // start instantly instead of re-resolving through the source API
+        // (that round trip was the biggest source of sync delay).
+        if(tr.audioUrl) wire.audioUrl = tr.audioUrl;
+        if(tr.lrc) wire.lrc = tr.lrc;
+      }
+      return { t:'state', track: wire,
                playing: !!(dom.audio && !dom.audio.paused && !dom.audio.ended),
                pos: dom.audio ? (dom.audio.currentTime||0) : 0, ts: Date.now() };
     }
@@ -5495,7 +5503,11 @@
         ltSaveSession();
         ltShowRoom(); ltPaintAll();
         if(ltModal) ltModal.classList.remove('show');
-        ltOpenFull();
+        // Only open the room page when the user just tapped create/join.
+        // On reconnects/rejoins the page must NOT pop open by itself —
+        // that forced pop-up over whatever the user was doing read as
+        // screen flicker whenever the connection flapped.
+        if(lt.autoOpen){ lt.autoOpen = false; ltOpenFull(); }
         if(m.role==='host'){ lt.lastUid = state.currentTrack ? state.currentTrack.uid : ''; ltBroadcast(); }
       } else if(m.t==='peers'){ lt.peers = m.peers || 1; ltPaintAll(); }
       else if(m.t==='state'){ lt.hostAway = false; lt.lastState = m; ltApplyState(m); ltPaintAll(); }
@@ -5533,6 +5545,8 @@
       if(!cur || cur.uid !== m.track.uid){
         const tr = deserializeTrack(m.track);
         if(!tr) return;
+        if(m.track.audioUrl){ tr.audioUrl = m.track.audioUrl; tr.detailsLoaded = true; }
+        if(m.track.lrc){ tr.lrc = m.track.lrc; }
         Promise.resolve(playTrack(tr, { type:'results', index:-1, playlistId:null })).then(()=>{
           const align = ()=>{
             try{ audio.currentTime = Math.max(0, expected); }catch(e){}
@@ -5546,7 +5560,24 @@
       }
       if(m.playing && audio.paused) audio.play().catch(()=>{});
       if(!m.playing && !audio.paused) audio.pause();
-      if(Math.abs((audio.currentTime||0) - expected) > 1.5){ try{ audio.currentTime = expected; }catch(e){} }
+      // Sync strategy: hard-seek only on big drift (>2.5s); for small drift
+      // nudge playbackRate so the guest glides back in sync without the
+      // audible jump + rebuffer that constant seeking caused. (Phone clock
+      // skew makes the projected position imperfect; rate-sync tolerates it.)
+      const drift = expected - (audio.currentTime || 0);
+      if(Math.abs(drift) > 2.5){ try{ audio.currentTime = expected; }catch(e){} try{ audio.playbackRate = 1; }catch(e){} }
+      else if(Math.abs(drift) > 0.4){ try{ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }catch(e){} }
+      else { try{ audio.playbackRate = 1; }catch(e){} }
+    }
+    function ltGuestRateSync(){
+      if(lt.role !== 'guest' || !lt.lastState || !lt.lastState.track) return;
+      const audio = dom.audio; if(!audio || audio.paused) return;
+      const m = lt.lastState;
+      if(!m.playing) return;
+      const expected = m.pos + Math.max(0, (Date.now() - (m.srvTs || m.ts || Date.now())) / 1000);
+      const drift = expected - (audio.currentTime || 0);
+      if(Math.abs(drift) <= 0.4){ if(audio.playbackRate !== 1) audio.playbackRate = 1; }
+      else if(Math.abs(drift) <= 2.5){ audio.playbackRate = drift > 0 ? 1.06 : 0.94; }
     }
     function ltOnPick(raw){
       if(lt.role!=='host' || !raw) return;
@@ -5610,10 +5641,11 @@
         document.body.appendChild(ltModal);
         document.getElementById('lt-close').addEventListener('click', ()=>ltModal.classList.remove('show'));
         ltModal.addEventListener('click', (e)=>{ if(e.target === ltModal) ltModal.classList.remove('show'); });
-        document.getElementById('lt-create').addEventListener('click', ()=>{ ltConnect(ltGenCode(), 'host'); });
+        document.getElementById('lt-create').addEventListener('click', ()=>{ lt.autoOpen = true; ltConnect(ltGenCode(), 'host'); });
         document.getElementById('lt-join').addEventListener('click', ()=>{
           const v = (document.getElementById('lt-code-input').value || '').trim().toUpperCase();
           if(v.length < 4){ showToast('先输入房间码'); return; }
+          lt.autoOpen = true;
           ltConnect(v, 'guest');
         });
         document.getElementById('lt-reopen').addEventListener('click', ()=>{ ltModal.classList.remove('show'); ltOpenFull(); });
@@ -5708,7 +5740,7 @@
         ltPaintPlayer();
       }, 1000);
       lt.hbTimer = setInterval(()=>{ ltBroadcast(); ltSend({ t:'ping' }); }, 5000);
-      lt.paintTimer = setInterval(()=>{ ltPaintPlayer(); }, 500);
+      lt.paintTimer = setInterval(()=>{ ltPaintPlayer(); ltGuestRateSync(); }, 500);
       document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') ltReconnectNow(); });
       window.addEventListener('online', ()=>ltReconnectNow());
       document.addEventListener('click', (e)=>{
@@ -7096,7 +7128,7 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 #lt-code-show{ user-select:all; }
 /* ===== Listen Together full-screen room page (v84) ===== */
 #lt-bar{ cursor:pointer; }
-#lt-full{ position:fixed; inset:0; z-index:1150; display:none; flex-direction:column; background:radial-gradient(circle at 50% -10%, rgba(250,45,72,.14), transparent 55%), rgba(0,0,0,.97); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); color:var(--text-main); }
+#lt-full{ position:fixed; inset:0; z-index:1150; display:none; flex-direction:column; background:radial-gradient(circle at 50% -10%, rgba(250,45,72,.14), transparent 55%), #000; color:var(--text-main); }
 #lt-full.show{ display:flex; }
 .ltf-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px; }
 .ltf-title{ font-size:17px; font-weight:700; letter-spacing:1px; }

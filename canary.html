@@ -2460,6 +2460,14 @@
     .share-song-artist{font-size:13px;color:#a9bde0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
     .share-menu{display:flex;flex-direction:column;gap:10px}
     .share-menu .btn{width:100%;padding:13px;font-size:15px;border-radius:12px}
+    #wechat-guide{position:fixed;inset:0;background:rgba(5,9,18,.9);z-index:3000;display:none;color:#fff}
+    #wechat-guide.show{display:block}
+    #wechat-guide .wx-arrow{position:absolute;top:2px;right:20px;font-size:72px;line-height:1;color:#f5c86e;animation:wxbounce .7s ease-in-out infinite alternate}
+    @keyframes wxbounce{from{transform:translateY(0)}to{transform:translateY(12px)}}
+    #wechat-guide .wx-text{position:absolute;top:110px;right:26px;text-align:right;font-size:19px;line-height:1.7}
+    #wechat-guide .wx-text b{color:#f5c86e}
+    #wechat-guide .wx-song{position:absolute;top:250px;right:26px;font-size:14px;color:#c8d4ea}
+    #wechat-guide .wx-dismiss{position:absolute;bottom:44px;left:0;right:0;text-align:center;font-size:13px;color:#8fa3c4}
     .share-lines{max-height:248px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
     .share-line{padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);font-size:14px;color:#cfe0ff;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center}
     .share-line .ck{color:#e8b84b;font-weight:800;visibility:hidden;flex:none}
@@ -2490,10 +2498,19 @@
       </div>
       <div class="share-menu">
         <button id="share-card-open" class="btn btn-secondary ripple-target">🎴 生成分享卡</button>
+        <button id="share-wechat-btn" class="btn btn-ghost ripple-target">💬 分享到微信</button>
+        <button id="share-qq-btn" class="btn btn-ghost ripple-target">🐧 分享到 QQ</button>
         <button id="share-copy-btn" class="btn btn-ghost ripple-target">📋 复制歌曲信息</button>
         <button id="share-site-btn" class="btn btn-ghost ripple-target">🐶 复制本站链接</button>
       </div>
     </div>
+  </div>
+
+  <div id="wechat-guide">
+    <div class="wx-arrow">↗</div>
+    <div class="wx-text">点右上角 <b>···</b><br />选择「发送给朋友」<br />或「分享到朋友圈」</div>
+    <div class="wx-song" id="wx-guide-song"></div>
+    <div class="wx-dismiss">点任意处关闭</div>
   </div>
 
   <div id="share-card-modal" class="modal-backdrop">
@@ -5932,15 +5949,26 @@
       function closeShare(){ shareModal.classList.remove('show'); }
       function closeCard(){ cardModal.classList.remove('show'); }
 
-      function loadImg(src,cors){
+      function loadImg(src,cors,timeoutMs){
         return new Promise(function(res){
           if(!src) return res(null);
           var im=new Image();
           if(cors) im.crossOrigin='anonymous';
-          var to=setTimeout(function(){ res(null); },3000);
+          var to=setTimeout(function(){ res(null); },timeoutMs||6000);
           im.onload=function(){ clearTimeout(to); res(im); };
           im.onerror=function(){ clearTimeout(to); res(null); };
           im.src=src;
+        });
+      }
+      function loadCover(src){
+        // Some source CDNs serve covers over http or without CORS headers, so a
+        // direct canvas load fails for many users: upgrade to https, allow more
+        // time, then fall back to the site's own image proxy.
+        if(!src) return Promise.resolve(null);
+        var https=src.replace(/^http:\/\//i,'https://');
+        return loadImg(https,true,6000).then(function(img){
+          if(img) return img;
+          return loadImg('https://music.samoye.bond/img?u='+encodeURIComponent(src),true,9000);
         });
       }
       function rr(ctx,x,y,w,h,r){
@@ -6010,19 +6038,23 @@
         var n=chosen.length;
         var fs=n<=2?52:(n===3?50:(n===4?46:(n===5?42:38)));
         var ly0=ty+(n<=3?104:92);
-        // shrink until all picked lines fit above the footer
-        while(fs>26){
-          ctx.font='500 '+fs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
-          var rows=0;
-          chosen.slice(0,6).forEach(function(l){ rows+=wrapLines(ctx,l,920,2).length; });
-          if(ly0+rows*(fs+18)<=1292) break;
-          fs-=4;
+        // shrink until all picked lines fit above the footer; if even the
+        // smallest size overflows, shift the block up instead of colliding
+        function totalRows(f){
+          ctx.font='500 '+f+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          var r=0;
+          chosen.slice(0,6).forEach(function(l){ r+=wrapLines(ctx,l,920,2).length; });
+          return r;
         }
+        var rows=totalRows(fs);
+        while(fs>20&&ly0+rows*(fs+18)>1292){ fs-=3; rows=totalRows(fs); }
+        var lead=fs+18;
+        if(ly0+rows*lead>1292) ly0=Math.max(ty+36,1292-rows*lead);
         ctx.font='500 '+fs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
         var ly=ly0;
         chosen.slice(0,6).forEach(function(l,i){
           ctx.fillStyle=i===0?opt.firstColor:opt.lineColor;
-          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,tx,ly); ly+=fs+18; });
+          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,tx,ly); ly+=lead; });
         });
         ctx.textAlign='center';
         return ly;
@@ -6033,7 +6065,7 @@
         var ctx=cv.getContext('2d');
         var W=1080,H=1350;
         var avatar=await loadImg('samoyed-toon.gif',false);
-        var coverImg=useFallbackCover?avatar:await loadImg(s.cover,true);
+        var coverImg=useFallbackCover?avatar:await loadCover(s.cover);
         var lines=lyricTexts();
         var chosen=picked.map(function(i){return lines[i];}).filter(Boolean);
         if(!chosen.length) chosen=['四大音源 · 一站畅听'];
@@ -6340,6 +6372,37 @@
       document.getElementById('share-site-btn').addEventListener('click',function(){
         copyText('🐶 萨摩耶音乐站 — 网易云/QQ/酷我/JOOX 四大音源一站畅听，免费无广告：'+SITE,'本站链接已复制');
       });
+      function setOgMeta(s){
+        function set(p,v){ var m=document.querySelector('meta[property="'+p+'"]'); if(m&&v) m.setAttribute('content',v); }
+        set('og:title','《'+s.title+'》'+(s.artist?' - '+s.artist:'')+' | 萨摩耶音乐站');
+        set('og:description','萨摩耶音乐站 · 免费无广告 · 网易云/QQ/酷我/JOOX 四大音源一站畅听');
+        set('og:image',s.cover?s.cover.replace(/^http:\/\//i,'https://'):'https://music.samoye.bond/apple-touch-icon.png');
+      }
+      document.getElementById('share-qq-btn').addEventListener('click',function(){
+        var s=curSong(); if(!s) return;
+        setOgMeta(s);
+        var title='我在听《'+s.title+'》'+(s.artist?' - '+s.artist:'')+' | 萨摩耶音乐站';
+        var pics=s.cover?s.cover.replace(/^http:\/\//i,'https://'):'';
+        var q='https://connect.qq.com/widget/shareqq/index.html?url='+encodeURIComponent(SITE)+'&title='+encodeURIComponent(title)+'&summary='+encodeURIComponent('免费无广告 · 网易云/QQ/酷我/JOOX 四大音源一站畅听')+(pics?'&pics='+encodeURIComponent(pics):'');
+        window.open(q,'_blank');
+      });
+      document.getElementById('share-wechat-btn').addEventListener('click',function(){
+        var s=curSong(); if(!s) return;
+        setOgMeta(s);
+        if(/micromessenger/i.test(navigator.userAgent)){
+          document.getElementById('wx-guide-song').textContent='《'+s.title+'》'+(s.artist?' — '+s.artist:'');
+          closeShare();
+          document.getElementById('wechat-guide').classList.add('show');
+        } else {
+          closeShare();
+          picked=[];
+          buildStylePicker();
+          buildLinePicker();
+          cardModal.classList.add('show');
+          drawCard(false).then(function(){ nativeShare(); });
+        }
+      });
+      document.getElementById('wechat-guide').addEventListener('click',function(){ this.classList.remove('show'); });
       document.getElementById('share-card-open').addEventListener('click',function(){
         closeShare();
         picked=[];

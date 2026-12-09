@@ -5325,11 +5325,14 @@
       }
     }
 
-    /* ===== Listen Together v83 (2026-12-09, canary): room sync play via lt.samoye.bond ===== */
+    /* ===== Listen Together v84 (2026-12-09, canary): dedicated room page + auto-reconnect ===== */
     const LT_WS_BASE = 'wss://lt.samoye.bond/room/';
-    const lt = { ws:null, role:null, code:null, peers:1, pendingPick:null, lastPickAt:0,
-                 lastUid:'', lastState:null, hbTimer:null, watchTimer:null, intentionalClose:false, applyingPick:false };
-    let ltBtn=null, ltBar=null, ltBarText=null, ltModal=null;
+    const LT_STORE_KEY = 'samoye-lt-room';
+    const lt = { ws:null, role:null, wantRole:null, code:null, peers:1, pendingPick:null, lastPickAt:0,
+                 lastUid:'', lastState:null, hbTimer:null, watchTimer:null, paintTimer:null,
+                 intentionalClose:false, applyingPick:false, hostAway:false, connState:'off',
+                 backoff:0, reconnectTimer:null, lastCover:'' };
+    let ltBtn=null, ltBar=null, ltBarText=null, ltModal=null, ltFull=null;
 
     function ltGenCode(){ const A='ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s=''; for(let i=0;i<6;i++) s+=A[Math.floor(Math.random()*A.length)]; return s; }
     function ltSend(o){ if(lt.ws && lt.ws.readyState===1){ try{ lt.ws.send(JSON.stringify(o)); }catch(e){} } }
@@ -5340,12 +5343,39 @@
                pos: dom.audio ? (dom.audio.currentTime||0) : 0, ts: Date.now() };
     }
     function ltBroadcast(){ if(lt.role==='host') ltSend(ltStateMsg()); }
-
-    function ltPaintBar(){
-      if(!ltBar) return;
-      if(!lt.role){ ltBar.style.display='none'; return; }
-      ltBar.style.display='flex';
-      ltBarText.textContent = '一起听 · 房间 ' + lt.code + ' · ' + lt.peers + ' 人 · ' + (lt.role==='host' ? '你是房主' : '跟随房主中');
+    function ltSaveSession(){
+      try{
+        if(lt.code && lt.role) sessionStorage.setItem(LT_STORE_KEY, JSON.stringify({ code:lt.code, role:lt.role }));
+        else sessionStorage.removeItem(LT_STORE_KEY);
+      }catch(e){}
+    }
+    function ltStatusText(){
+      if(!lt.role && !lt.code) return '';
+      if(lt.connState==='connecting') return '正在连接…';
+      if(lt.connState!=='on') return '连接已断开，正在重连…';
+      if(lt.role==='guest' && lt.hostAway) return '房主暂时离开，等待重连…';
+      if(lt.role==='host') return '你是房主 · ' + lt.peers + ' 人在听';
+      return '跟随房主中 · ' + lt.peers + ' 人在听';
+    }
+    function ltPaintAll(){
+      if(ltBar){
+        if(!lt.code){ ltBar.style.display='none'; }
+        else{
+          ltBar.style.display='flex';
+          ltBarText.textContent = '一起听 · 房间 ' + lt.code + ' · ' + ltStatusText() + '（点此返回房间）';
+        }
+      }
+      const st = document.getElementById('ltf-status');
+      if(st) st.textContent = ltStatusText();
+      const codeChip = document.getElementById('ltf-code');
+      if(codeChip) codeChip.textContent = '房间 ' + (lt.code || '') + ' · 点此复制';
+      const endBtn = document.getElementById('ltf-end');
+      if(endBtn) endBtn.textContent = lt.role==='host' ? '结束房间' : '退出房间';
+      const ctrls = document.getElementById('ltf-controls');
+      if(ctrls) ctrls.style.display = lt.role==='host' ? 'flex' : 'none';
+      const pickBtn = document.getElementById('ltf-pick');
+      if(pickBtn) pickBtn.style.display = lt.role==='guest' ? '' : 'none';
+      ltPaintRoom();
     }
     function ltPaintRoom(){
       const codeEl = document.getElementById('lt-code-show');
@@ -5353,7 +5383,7 @@
       const peersEl = document.getElementById('lt-peers');
       if(codeEl) codeEl.textContent = lt.code || '';
       if(roleEl) roleEl.textContent = lt.role==='host' ? '你是房主：你播放什么、暂停、切歌，朋友那边都会同步。' : '你是客人：播放由房主控制；你点任意一首歌，就是点播给房主，排在当前歌曲后面。';
-      if(peersEl) peersEl.textContent = '当前 ' + lt.peers + ' 人在房间';
+      if(peersEl) peersEl.textContent = lt.code ? ('当前 ' + lt.peers + ' 人在房间') : '';
     }
     function ltShowRoom(){
       const lobby = document.getElementById('lt-lobby');
@@ -5368,35 +5398,126 @@
       if(lobby) lobby.style.display='block';
       if(room) room.style.display='none';
     }
+    function ltOpenFull(){ if(ltFull){ ltFull.classList.add('show'); ltPaintAll(); ltPaintPlayer(); } }
+    function ltCloseFull(){ if(ltFull) ltFull.classList.remove('show'); }
+    function ltAddFeed(text){
+      const feed = document.getElementById('ltf-feed');
+      if(!feed) return;
+      const d = document.createElement('div');
+      d.className = 'ltf-feed-item';
+      d.textContent = text;
+      feed.prepend(d);
+      while(feed.children.length > 30) feed.removeChild(feed.lastChild);
+    }
+    function ltAddChat(text, who){
+      const feed = document.getElementById('ltf-feed');
+      if(!feed) return;
+      const row = document.createElement('div');
+      row.className = 'ltf-chat-row' + (who === 'me' ? ' me' : '');
+      const name = document.createElement('span');
+      name.className = 'ltf-chat-name';
+      name.textContent = who === 'me' ? '我' : (who === 'host' ? '房主' : '客人');
+      const bubble = document.createElement('span');
+      bubble.className = 'ltf-chat-bubble';
+      bubble.textContent = text;
+      row.appendChild(name);
+      row.appendChild(bubble);
+      feed.prepend(row);
+      while(feed.children.length > 30) feed.removeChild(feed.lastChild);
+    }
+    function ltSendChat(text){
+      const v = String(text || '').trim();
+      if(!v || !lt.code) return;
+      ltSend({ t:'chat', text: v });
+      ltAddChat(v, 'me');
+    }
+    function ltPaintPlayer(){
+      if(!ltFull || !ltFull.classList.contains('show')) return;
+      const tr = state.currentTrack;
+      const titleEl = document.getElementById('ltf-track');
+      const artistEl = document.getElementById('ltf-artist');
+      if(titleEl) titleEl.textContent = tr ? (tr.title || '') : '暂未选择歌曲';
+      if(artistEl) artistEl.textContent = tr ? (tr.artist || '') : '';
+      const cover = document.getElementById('ltf-cover');
+      const ph = document.getElementById('ltf-cover-ph');
+      const src = tr && tr.cover ? tr.cover : '';
+      if(cover && src !== lt.lastCover){
+        lt.lastCover = src;
+        if(src){ cover.src = src; cover.style.display='block'; if(ph) ph.style.display='none'; }
+        else{ cover.style.display='none'; if(ph) ph.style.display='flex'; }
+      }
+      if(cover) cover.classList.toggle('ltf-spinning', !!(dom.audio && !dom.audio.paused && !dom.audio.ended));
+      const a = dom.audio;
+      const cur = document.getElementById('ltf-cur');
+      const dur = document.getElementById('ltf-dur');
+      const fill = document.getElementById('ltf-fill');
+      if(a && cur && dur && fill){
+        const d = a.duration || 0, c = a.currentTime || 0;
+        cur.textContent = formatTime(c);
+        dur.textContent = formatTime(d);
+        fill.style.width = d > 0 ? Math.min(100, (c / d) * 100) + '%' : '0%';
+      }
+      const playBtn = document.getElementById('ltf-play');
+      if(playBtn && a) playBtn.innerHTML = (a.paused || a.ended) ? ICON_PLAY : ICON_PAUSE;
+    }
 
     function ltConnect(code, role){
       lt.intentionalClose = false;
+      lt.code = code; lt.wantRole = role; lt.connState = 'connecting';
       let ws;
       try { ws = new WebSocket(LT_WS_BASE + encodeURIComponent(code) + '?role=' + role); }
-      catch(e){ showToast('连接失败，请重试'); return; }
-      lt.ws = ws; lt.code = code;
+      catch(e){ ltScheduleReconnect(); return; }
+      lt.ws = ws;
       ws.onmessage = (ev)=>{ let m; try{ m = JSON.parse(ev.data); }catch(e){ return; } ltOnMsg(m); };
-      ws.onclose = ()=>{ if(!lt.intentionalClose && lt.role){ ltCleanup(); showToast('一起听连接已断开'); } };
+      ws.onclose = ()=>{ if(lt.ws === ws){ lt.ws = null; } if(!lt.intentionalClose && lt.code) ltScheduleReconnect(); else { lt.connState='off'; ltPaintAll(); } };
       ws.onerror = ()=>{ try{ ws.close(); }catch(e){} };
+      ltPaintAll();
+    }
+    function ltScheduleReconnect(){
+      lt.connState = 'off';
+      ltPaintAll();
+      if(lt.intentionalClose || !lt.code) return;
+      const delay = Math.min(15000, Math.round(1000 * Math.pow(1.8, lt.backoff || 0)));
+      lt.backoff = Math.min(6, (lt.backoff || 0) + 1);
+      if(lt.reconnectTimer) clearTimeout(lt.reconnectTimer);
+      lt.reconnectTimer = setTimeout(()=>{ if(!lt.intentionalClose && lt.code && (!lt.ws || lt.ws.readyState > 1)) ltConnect(lt.code, lt.wantRole || lt.role || 'guest'); }, delay);
+    }
+    function ltReconnectNow(){
+      if(!lt.code || lt.intentionalClose) return;
+      if(lt.ws && lt.ws.readyState <= 1) return;
+      if(lt.reconnectTimer) clearTimeout(lt.reconnectTimer);
+      ltConnect(lt.code, lt.wantRole || lt.role || 'guest');
     }
     function ltOnMsg(m){
       if(m.t==='welcome'){
-        lt.role = m.role; lt.peers = m.peers || 1;
-        ltShowRoom(); ltPaintBar();
-        if(m.role==='host'){ lt.lastUid = state.currentTrack ? state.currentTrack.uid : ''; ltBroadcast(); showToast('房间已创建，把房间码发给朋友'); }
-        else showToast('已加入房间');
-      } else if(m.t==='peers'){ lt.peers = m.peers || 1; ltPaintBar(); ltPaintRoom(); }
-      else if(m.t==='state'){ lt.lastState = m; ltApplyState(m); }
+        lt.role = m.role; lt.peers = m.peers || 1; lt.backoff = 0; lt.connState = 'on';
+        if(m.role === 'host') lt.hostAway = false;
+        ltSaveSession();
+        ltShowRoom(); ltPaintAll();
+        if(ltModal) ltModal.classList.remove('show');
+        ltOpenFull();
+        if(m.role==='host'){ lt.lastUid = state.currentTrack ? state.currentTrack.uid : ''; ltBroadcast(); }
+      } else if(m.t==='peers'){ lt.peers = m.peers || 1; ltPaintAll(); }
+      else if(m.t==='state'){ lt.hostAway = false; lt.lastState = m; ltApplyState(m); ltPaintAll(); }
       else if(m.t==='pick'){ ltOnPick(m.track); }
-      else if(m.t==='host-left'){ showToast('房主已离开，房间结束'); ltExit(true); }
+      else if(m.t==='chat'){ ltAddChat(m.text || '', m.from === 'host' ? 'host' : 'guest'); }
+      else if(m.t==='host-away'){ if(lt.role==='guest'){ lt.hostAway = true; showToast('房主暂时离开，等待重连'); ltPaintAll(); } }
+      else if(m.t==='host-back'){ lt.hostAway = false; if(lt.role==='guest') showToast('房主回来了'); ltPaintAll(); }
+      else if(m.t==='host-left'){ showToast('房间已结束'); ltExit(true); }
     }
     function ltCleanup(){
-      if(lt.hbTimer){ clearInterval(lt.hbTimer); lt.hbTimer = null; }
-      if(lt.watchTimer){ clearInterval(lt.watchTimer); lt.watchTimer = null; }
-      lt.role = null; lt.code = null; lt.pendingPick = null; lt.lastUid = ''; lt.lastState = null;
-      ltPaintBar(); ltShowLobby();
+      // NOTE: hbTimer/watchTimer/paintTimer are global loops started once in
+      // ltInit and no-op outside a room; do NOT clear them here or a rejoin
+      // would lose heartbeat + track-change broadcasts.
+      if(lt.reconnectTimer){ clearTimeout(lt.reconnectTimer); lt.reconnectTimer = null; }
+      lt.role = null; lt.wantRole = null; lt.code = null; lt.pendingPick = null; lt.lastUid = ''; lt.lastState = null;
+      lt.hostAway = false; lt.connState = 'off'; lt.backoff = 0;
+      try{ sessionStorage.removeItem(LT_STORE_KEY); }catch(e){}
+      ltCloseFull();
+      ltPaintAll(); ltShowLobby();
     }
     function ltExit(silent){
+      if(lt.role==='host') ltSend({ t:'end' });
       lt.intentionalClose = true;
       if(lt.ws){ try{ lt.ws.close(); }catch(e){} lt.ws = null; }
       ltCleanup();
@@ -5435,6 +5556,7 @@
       const tr = deserializeTrack(raw);
       if(!tr) return;
       lt.pendingPick = tr;
+      ltAddFeed('对方点播《' + (tr.title || '') + '》，本首结束后播放');
       showToast('对方点播《' + (tr.title || '') + '》，本首结束后播放');
     }
 
@@ -5446,7 +5568,7 @@
         ltBtn.id = 'lt-btn';
         ltBtn.type = 'button';
         ltBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1a9 9 0 0 0-9 9v7a3 3 0 0 0 3 3h3v-8H5v-2a7 7 0 0 1 14 0v2h-4v8h3a3 3 0 0 0 3-3v-7a9 9 0 0 0-9-9z"/></svg><span>一起听</span>';
-        ltBtn.addEventListener('click', ()=>{ if(ltModal) ltModal.classList.add('show'); });
+        ltBtn.addEventListener('click', ()=>{ if(lt.code) ltOpenFull(); else if(ltModal) ltModal.classList.add('show'); });
         actions.appendChild(ltBtn);
       }
       const panel = document.querySelector('.player-panel');
@@ -5456,13 +5578,8 @@
         ltBar.style.display = 'none';
         ltBarText = document.createElement('span');
         ltBarText.id = 'lt-bar-text';
-        const exitBtn = document.createElement('button');
-        exitBtn.className = 'btn btn-ghost';
-        exitBtn.type = 'button';
-        exitBtn.textContent = '退出';
-        exitBtn.addEventListener('click', ()=>ltExit(false));
         ltBar.appendChild(ltBarText);
-        ltBar.appendChild(exitBtn);
+        ltBar.addEventListener('click', ()=>{ if(lt.code) ltOpenFull(); });
         panel.appendChild(ltBar);
       }
       if(!document.getElementById('lt-modal')){
@@ -5485,7 +5602,7 @@
               '<p id="lt-role-desc" class="lt-desc"></p>' +
               '<p id="lt-peers" class="lt-desc"></p>' +
               '<div class="modal-actions">' +
-                '<button id="lt-copy" class="btn btn-secondary" type="button">复制房间码</button>' +
+                '<button id="lt-reopen" class="btn btn-secondary" type="button">打开房间</button>' +
                 '<button id="lt-exit" class="btn btn-ghost" type="button">退出房间</button>' +
               '</div>' +
             '</div>' +
@@ -5499,20 +5616,79 @@
           if(v.length < 4){ showToast('先输入房间码'); return; }
           ltConnect(v, 'guest');
         });
-        document.getElementById('lt-copy').addEventListener('click', ()=>{
+        document.getElementById('lt-reopen').addEventListener('click', ()=>{ ltModal.classList.remove('show'); ltOpenFull(); });
+        document.getElementById('lt-exit').addEventListener('click', ()=>ltExit(false));
+      }
+      if(!document.getElementById('lt-full')){
+        ltFull = document.createElement('div');
+        ltFull.id = 'lt-full';
+        ltFull.innerHTML =
+          '<div class="ltf-head">' +
+            '<button id="ltf-min" class="btn btn-ghost" type="button">‹ 返回</button>' +
+            '<div class="ltf-title">一起听</div>' +
+            '<button id="ltf-code" class="chip" type="button"></button>' +
+          '</div>' +
+          '<div class="ltf-body">' +
+            '<div class="ltf-cover-wrap"><img id="ltf-cover" alt=""><div id="ltf-cover-ph">♪</div></div>' +
+            '<div id="ltf-track">暂未选择歌曲</div>' +
+            '<div id="ltf-artist"></div>' +
+            '<div class="ltf-prog"><span id="ltf-cur">00:00</span><div class="ltf-line"><div id="ltf-fill"></div></div><span id="ltf-dur">00:00</span></div>' +
+            '<div class="ltf-controls" id="ltf-controls">' +
+              '<button id="ltf-prev" class="btn btn-secondary btn-icon" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>' +
+              '<button id="ltf-play" class="btn play-btn" type="button"></button>' +
+              '<button id="ltf-next" class="btn btn-secondary btn-icon" type="button"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>' +
+            '</div>' +
+            '<div id="ltf-status" class="lt-desc"></div>' +
+            '<div id="ltf-feed"></div>' +
+          '</div>' +
+          '<div class="ltf-foot">' +
+            '<div class="ltf-emojirow" id="ltf-emojis"></div>' +
+            '<div class="ltf-chatbar">' +
+              '<input id="ltf-chat-input" class="input" type="text" placeholder="说点什么…" maxlength="200" autocomplete="off">' +
+              '<button id="ltf-chat-send" class="btn btn-secondary" type="button">发送</button>' +
+            '</div>' +
+            '<div class="ltf-foot-btns">' +
+              '<button id="ltf-pick" class="btn btn-secondary" type="button">去列表点歌</button>' +
+              '<button id="ltf-end" class="btn btn-ghost" type="button">退出房间</button>' +
+            '</div>' +
+          '</div>';
+        document.body.appendChild(ltFull);
+        document.getElementById('ltf-min').addEventListener('click', ()=>ltCloseFull());
+        document.getElementById('ltf-code').addEventListener('click', ()=>{
           const code = lt.code || '';
           if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(()=>showToast('房间码已复制')).catch(()=>{});
           else showToast('房间码：' + code);
         });
-        document.getElementById('lt-exit').addEventListener('click', ()=>ltExit(false));
+        document.getElementById('ltf-play').addEventListener('click', ()=>{ if(lt.role==='host') togglePlayPause(); });
+        document.getElementById('ltf-prev').addEventListener('click', ()=>{ if(lt.role==='host') playNext(-1); });
+        document.getElementById('ltf-next').addEventListener('click', ()=>{ if(lt.role==='host') playNext(1); });
+        document.getElementById('ltf-pick').addEventListener('click', ()=>ltCloseFull());
+        document.getElementById('ltf-end').addEventListener('click', ()=>ltExit(false));
+        const chatInput = document.getElementById('ltf-chat-input');
+        const doSend = ()=>{ if(chatInput){ ltSendChat(chatInput.value); chatInput.value = ''; } };
+        document.getElementById('ltf-chat-send').addEventListener('click', doSend);
+        if(chatInput) chatInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); doSend(); } });
+        const emojiRow = document.getElementById('ltf-emojis');
+        if(emojiRow){
+          ['😀','😂','❤️','👍','🎵','🔥','😍','😭','👏','🎉','😎','💯'].forEach(em=>{
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'ltf-emoji';
+            b.textContent = em;
+            b.addEventListener('click', ()=>ltSendChat(em));
+            emojiRow.appendChild(b);
+          });
+        }
+        const playBtnEl = document.getElementById('ltf-play');
+        if(playBtnEl) playBtnEl.innerHTML = ICON_PLAY;
       }
     }
 
     function ltInit(){
       if(!dom.audio || !document.querySelector('.player-actions')){ setTimeout(ltInit, 300); return; }
       ltBuildUI();
-      dom.audio.addEventListener('play', ()=>ltBroadcast());
-      dom.audio.addEventListener('pause', ()=>ltBroadcast());
+      dom.audio.addEventListener('play', ()=>{ ltBroadcast(); ltPaintPlayer(); });
+      dom.audio.addEventListener('pause', ()=>{ ltBroadcast(); ltPaintPlayer(); });
       dom.audio.addEventListener('seeked', ()=>ltBroadcast());
       dom.audio.addEventListener('ended', ()=>{
         if(lt.role==='host' && lt.pendingPick){
@@ -5521,18 +5697,23 @@
         }
       });
       lt.watchTimer = setInterval(()=>{
-        if(lt.role!=='host') return;
-        const uid = state.currentTrack ? state.currentTrack.uid : '';
-        if(uid !== lt.lastUid){
-          if(lt.pendingPick && uid !== lt.pendingPick.uid && !lt.applyingPick) lt.pendingPick = null;
-          lt.lastUid = uid;
-          ltBroadcast();
+        if(lt.role==='host'){
+          const uid = state.currentTrack ? state.currentTrack.uid : '';
+          if(uid !== lt.lastUid){
+            if(lt.pendingPick && uid !== lt.pendingPick.uid && !lt.applyingPick) lt.pendingPick = null;
+            lt.lastUid = uid;
+            ltBroadcast();
+          }
         }
+        ltPaintPlayer();
       }, 1000);
       lt.hbTimer = setInterval(()=>{ ltBroadcast(); ltSend({ t:'ping' }); }, 5000);
+      lt.paintTimer = setInterval(()=>{ ltPaintPlayer(); }, 500);
+      document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') ltReconnectNow(); });
+      window.addEventListener('online', ()=>ltReconnectNow());
       document.addEventListener('click', (e)=>{
         if(lt.role!=='guest') return;
-        if(e.target.closest && e.target.closest('#lt-modal')) return;
+        if(e.target.closest && (e.target.closest('#lt-modal') || e.target.closest('#lt-full') || e.target.closest('#lt-bar'))) return;
         const item = e.target.closest ? e.target.closest('.track-item') : null;
         if(!item) return;
         const otherBtn = e.target.closest('button');
@@ -5543,9 +5724,14 @@
         if(tr){
           e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
           ltSend({ t:'pick', track: serializeTrack(tr) });
+          ltAddFeed('已点播《' + (tr.title || '') + '》，房主当前歌曲结束后播放');
           showToast('已点播《' + (tr.title || '') + '》，房主当前歌曲结束后播放');
         }
       }, true);
+      try{
+        const saved = JSON.parse(sessionStorage.getItem(LT_STORE_KEY) || 'null');
+        if(saved && saved.code && saved.role){ ltConnect(saved.code, saved.role); showToast('正在重新加入一起听房间…'); }
+      }catch(e){}
     }
     document.addEventListener('DOMContentLoaded', ltInit);
 
@@ -6908,6 +7094,45 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 #lt-create{ background:#ffffff !important; color:#000000 !important; font-weight:700; }
 #lt-role-desc{ text-align:center; }
 #lt-code-show{ user-select:all; }
+/* ===== Listen Together full-screen room page (v84) ===== */
+#lt-bar{ cursor:pointer; }
+#lt-full{ position:fixed; inset:0; z-index:1150; display:none; flex-direction:column; background:radial-gradient(circle at 50% -10%, rgba(250,45,72,.14), transparent 55%), rgba(0,0,0,.97); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); color:var(--text-main); }
+#lt-full.show{ display:flex; }
+.ltf-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 16px; }
+.ltf-title{ font-size:17px; font-weight:700; letter-spacing:1px; }
+#ltf-code{ cursor:pointer; }
+.ltf-body{ flex:1; overflow-y:auto; display:flex; flex-direction:column; align-items:center; padding:10px 22px 18px; }
+.ltf-cover-wrap{ width:min(62vw,300px); aspect-ratio:1; border-radius:50%; overflow:hidden; flex:none; box-shadow:0 24px 60px rgba(0,0,0,.65); background:radial-gradient(circle at 30% 0, #3a3a3c, #1c1c1e); display:flex; align-items:center; justify-content:center; margin-top:8px; }
+#ltf-cover{ width:100%; height:100%; object-fit:cover; display:none; }
+#ltf-cover.ltf-spinning{ animation:ltf-spin 24s linear infinite; }
+@keyframes ltf-spin{ to{ transform:rotate(360deg); } }
+#ltf-cover-ph{ font-size:64px; color:var(--text-sub); display:flex; align-items:center; justify-content:center; }
+#ltf-track{ margin-top:22px; font-size:21px; font-weight:700; text-align:center; line-height:1.3; }
+#ltf-artist{ margin-top:5px; font-size:14.5px; color:var(--text-sub); text-align:center; }
+.ltf-prog{ display:flex; align-items:center; gap:10px; width:100%; max-width:520px; margin-top:20px; font-size:12px; color:var(--text-sub); }
+.ltf-line{ flex:1; height:5px; border-radius:99px; background:rgba(255,255,255,.16); overflow:hidden; }
+#ltf-fill{ height:100%; width:0%; background:#fff; border-radius:99px; transition:width .4s linear; }
+.ltf-controls{ display:flex; align-items:center; justify-content:center; gap:20px; margin-top:18px; }
+.ltf-controls .play-btn{ width:64px; height:64px; }
+.ltf-controls .play-btn svg{ width:30px; height:30px; }
+.ltf-controls .btn-icon{ width:48px; height:48px; }
+.ltf-controls .btn-icon svg{ width:22px; height:22px; }
+#ltf-status{ text-align:center; }
+#ltf-feed{ width:100%; max-width:520px; margin-top:6px; display:flex; flex-direction:column; gap:6px; }
+.ltf-feed-item{ font-size:12.5px; color:var(--text-sub); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.07); border-radius:10px; padding:7px 10px; }
+.ltf-foot{ display:flex; gap:10px; justify-content:center; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); }
+/* ===== Room chat (v84) ===== */
+.ltf-foot{ flex-direction:column; align-items:stretch; gap:10px; }
+.ltf-emojirow{ display:flex; gap:2px; overflow-x:auto; justify-content:flex-start; padding:2px; -webkit-overflow-scrolling:touch; }
+.ltf-emoji{ background:none; border:none; font-size:21px; line-height:1.2; padding:4px 5px; cursor:pointer; flex:none; }
+.ltf-chatbar{ display:flex; gap:8px; }
+.ltf-chatbar .input{ flex:1; }
+.ltf-foot-btns{ display:flex; gap:10px; justify-content:center; }
+.ltf-chat-row{ display:flex; align-items:flex-start; gap:7px; width:100%; }
+.ltf-chat-row.me{ flex-direction:row-reverse; }
+.ltf-chat-name{ font-size:11px; color:var(--text-sub); flex:none; padding-top:5px; }
+.ltf-chat-bubble{ font-size:14px; line-height:1.45; padding:7px 11px; border-radius:14px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.07); max-width:78%; word-break:break-word; }
+.ltf-chat-row.me .ltf-chat-bubble{ background:rgba(250,45,72,.22); border-color:rgba(250,45,72,.35); }
 </style>
 </body>
 </html>

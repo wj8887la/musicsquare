@@ -2247,7 +2247,6 @@
                   <button id="fav-btn" class="btn btn-secondary btn-icon ripple-target" title="收藏 (F)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.7C6.4 17 3 13.6 3 9.9 3 7.2 5 5 7.6 5c1.7 0 3.4.9 4.4 2.4C13 5.9 14.7 5 16.4 5 19 5 21 7.2 21 9.9c0 3.7-3.4 7.1-9 10.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
                   <button id="sleep-btn" class="btn btn-secondary btn-icon ripple-target" title="定时关闭"><svg id="sleep-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.8V12l3 2"/></svg><span id="sleep-lab" style="display:none;font-size:10.5px;font-weight:800;line-height:1"></span></button>
                   <button id="download-btn" class="btn btn-secondary btn-icon ripple-target" title="下载"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.2m0 0 4.1-4.1M12 14.2 7.9 10.1"/><path d="M4.8 15.6v2.6a1.8 1.8 0 0 0 1.8 1.8h10.8a1.8 1.8 0 0 0 1.8-1.8v-2.6"/></svg></button>
-                  <button id="share-btn" class="btn btn-secondary btn-icon ripple-target" title="分享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.3 10.8 15.2 7M8.3 13.2 15.2 17"/></svg></button>
                 </div>
                 <div id="player-status" class="status-pill" data-i18n="playerStatusIdle">空闲</div>
               </div>
@@ -2282,6 +2281,10 @@
         </div>
 
         <div class="lyrics-container">
+          <div class="lyrics-head">
+            <span class="lyrics-head-title">歌词</span>
+            <button id="share-btn" class="lyrics-share-btn ripple-target" type="button" title="分享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.3 10.8 15.2 7M8.3 13.2 15.2 17"/></svg><span>分享卡片</span></button>
+          </div>
           <div id="lyrics-inner" class="lyrics-inner">
             <div id="lyrics-empty" class="lyrics-empty" data-i18n="lyricsEmpty">
               暂无歌词，试着播放一首支持歌词的歌曲。
@@ -2420,6 +2423,11 @@
 
   <!-- 分享弹窗（v81 分享系统） -->
   <style>
+    .lyrics-head{position:sticky;top:-10px;z-index:6;display:flex;align-items:center;justify-content:space-between;margin:-10px -18px 4px;padding:12px 18px 8px;background:rgba(5,7,22,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.07);border-radius:16px 16px 0 0}
+    .lyrics-head-title{font-size:13px;letter-spacing:.14em;color:rgba(207,224,255,.55);font-weight:600}
+    .lyrics-share-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid rgba(232,184,75,.45);background:rgba(232,184,75,.10);color:#ffd76a;font-size:13px;font-weight:600;cursor:pointer}
+    .lyrics-share-btn svg{width:15px;height:15px}
+    .lyrics-share-btn:active{transform:scale(.96)}
     .share-song-row{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;margin-bottom:14px}
     .share-song-row img{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#223}
     .share-song-meta{min-width:0}
@@ -2432,6 +2440,9 @@
     .share-line .ck{color:#e8b84b;font-weight:800;visibility:hidden;flex:none}
     .share-line.picked{border-color:rgba(232,184,75,.75);background:rgba(232,184,75,.10);color:#fff}
     .share-line.picked .ck{visibility:visible}
+    .share-styles{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    .share-style-chip{flex:1;padding:9px 4px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#cfe0ff;font-size:13.5px;cursor:pointer;white-space:nowrap}
+    .share-style-chip.active{border-color:#e8b84b;color:#ffd76a;background:rgba(232,184,75,.12);font-weight:700}
     .share-canvas-wrap{display:flex;justify-content:center;margin-bottom:12px}
     #share-canvas{width:min(252px,68vw);height:auto;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
     #share-card-modal .modal{max-width:430px}
@@ -2469,7 +2480,8 @@
         </div>
         <button id="share-card-close" class="modal-close-btn">×</button>
       </div>
-      <p class="modal-desc">点选最多 3 句歌词放进卡片，选完自动刷新预览。</p>
+      <p class="modal-desc">先选卡面风格，再点选最多 3 句歌词，都会自动刷新预览。</p>
+      <div id="share-styles" class="share-styles"></div>
       <div id="share-lines" class="share-lines"></div>
       <div class="share-canvas-wrap"><canvas id="share-canvas" width="1080" height="1350"></canvas></div>
       <div class="modal-actions">
@@ -5423,7 +5435,6 @@
     var fav=document.getElementById('fav-btn');
     var dl=document.getElementById('download-btn');
     var sleepBtnEl=document.getElementById('sleep-btn');
-    var shareBtnEl=document.getElementById('share-btn');
     if(!btnRow||!controls||!controlRow||!fav) return;
 
     var cycle=document.createElement('button');
@@ -5457,7 +5468,6 @@
     util.appendChild(cycle);
     if(dl) util.appendChild(dl);
     if(sleepBtnEl) util.appendChild(sleepBtnEl);
-    if(shareBtnEl) util.appendChild(shareBtnEl);
     var qBtn=document.getElementById('quality-cycle-btn');
     var qRow=document.querySelector('.quality-row');
     if(qBtn) util.appendChild(qBtn);
@@ -5851,15 +5861,16 @@
       if(sleepModal) sleepModal.addEventListener('click', function(e){ if(e.target===sleepModal) closeSleepModal(); });
     })();
 
-    /* ---- share system (v81): share sheet + lyric-pick share card ---- */
+    /* ---- share system (v81.1): share sheet + lyric-pick share card, 4 styles, small brand ---- */
     (function(){
       var shareBtn=document.getElementById('share-btn');
       var shareModal=document.getElementById('share-modal');
       var cardModal=document.getElementById('share-card-modal');
       if(!shareBtn||!shareModal||!cardModal) return;
       var SITE='https://music.samoye.bond';
-      var picked=[]; // indices into current lyric lines
-      var lastBlob=null;
+      var picked=[];
+      var cardStyle='navy';
+      var STYLES=[['navy','深蓝经典'],['paper','极简白'],['vinyl','黑金唱片'],['dream','梦幻渐变']];
 
       function curSong(){
         var t=(document.getElementById('track-title')||{}).textContent||'';
@@ -5928,80 +5939,171 @@
         }
         return out;
       }
+      function drawCoverImg(ctx,img,cx,cy,size){
+        var sc=Math.max(size/img.width,size/img.height);
+        var dw=img.width*sc,dh=img.height*sc;
+        ctx.drawImage(img,cx+(size-dw)/2,cy+(size-dh)/2,dw,dh);
+      }
+      function brandRow(ctx,avatar,mainColor,subColor,ringColor){
+        // small brand: avatar r=30 top-left + wordmark; right side latin small caps
+        if(avatar){
+          ctx.save();
+          ctx.beginPath(); ctx.arc(72,76,30,0,Math.PI*2); ctx.clip();
+          ctx.drawImage(avatar,42,46,60,60);
+          ctx.restore();
+          ctx.lineWidth=2.5; ctx.strokeStyle=ringColor;
+          ctx.beginPath(); ctx.arc(72,76,30,0,Math.PI*2); ctx.stroke();
+        }
+        ctx.textAlign='left';
+        ctx.fillStyle=mainColor;
+        ctx.font='700 31px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        ctx.fillText('萨摩耶音乐站',118,88);
+        ctx.textAlign='right';
+        ctx.fillStyle=subColor;
+        ctx.font='600 21px sans-serif';
+        ctx.fillText('S A M O Y E   M U S I C',1010,86);
+        ctx.textAlign='center';
+      }
+      function footNote(ctx,color){
+        ctx.fillStyle=color;
+        ctx.font='500 24px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        ctx.fillText('萨摩耶音乐站 · 站长 Samoye · 免费无广告',540,1316);
+      }
+      function textBlock(ctx,s,chosen,opt){
+        // opt: {titleColor, artistColor, firstColor, lineColor, titleY}
+        ctx.textAlign='center';
+        ctx.fillStyle=opt.titleColor;
+        ctx.font='800 64px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        var tl=wrapLines(ctx,s.title,920,2);
+        var ty=opt.titleY;
+        tl.forEach(function(l){ ctx.fillText(l,540,ty); ty+=74; });
+        ctx.fillStyle=opt.artistColor;
+        ctx.font='500 37px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        ctx.fillText(s.artist||'',540,ty+4);
+        ctx.font='500 45px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        var ly=ty+100;
+        chosen.slice(0,3).forEach(function(l,i){
+          ctx.fillStyle=i===0?opt.firstColor:opt.lineColor;
+          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,540,ly); ly+=63; });
+        });
+        return ly;
+      }
       async function drawCard(useFallbackCover){
         var s=curSong(); if(!s) return;
         var cv=document.getElementById('share-canvas');
         var ctx=cv.getContext('2d');
         var W=1080,H=1350;
-        var bg=ctx.createLinearGradient(0,0,W,H);
-        bg.addColorStop(0,'#12234a'); bg.addColorStop(.55,'#0e1a36'); bg.addColorStop(1,'#0a1226');
-        ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
-        var glow=ctx.createRadialGradient(W/2,120,40,W/2,120,620);
-        glow.addColorStop(0,'rgba(232,184,75,.34)'); glow.addColorStop(1,'rgba(232,184,75,0)');
-        ctx.fillStyle=glow; ctx.fillRect(0,0,W,760);
-        ctx.fillStyle='rgba(232,184,75,.10)';
-        ctx.font='900 150px sans-serif';
-        ctx.fillText('♪',70,300); ctx.fillText('♫',900,560); ctx.fillText('♪',120,1080);
         var avatar=await loadImg('samoyed-toon.gif',false);
-        // header: avatar + wordmark
-        if(avatar){
-          ctx.save();
-          ctx.beginPath(); ctx.arc(W/2,128,66,0,Math.PI*2); ctx.clip();
-          ctx.drawImage(avatar,W/2-66,62,132,132);
-          ctx.restore();
-          ctx.lineWidth=5; ctx.strokeStyle='#e8b84b';
-          ctx.beginPath(); ctx.arc(W/2,128,66,0,Math.PI*2); ctx.stroke();
-        }
-        ctx.textAlign='center';
-        ctx.fillStyle='#f3cd72';
-        ctx.font='700 43px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        ctx.fillText('萨 摩 耶 音 乐 站',W/2,252);
-        // cover
-        var cw=560,cx=(W-cw)/2,cy=300;
         var coverImg=useFallbackCover?avatar:await loadImg(s.cover,true);
-        ctx.save();
-        rr(ctx,cx,cy,cw,cw,36); ctx.clip();
-        if(coverImg){
-          var sc=Math.max(cw/coverImg.width,cw/coverImg.height);
-          var dw=coverImg.width*sc,dh=coverImg.height*sc;
-          ctx.drawImage(coverImg,cx+(cw-dw)/2,cy+(cw-dh)/2,dw,dh);
-        } else {
-          var cg=ctx.createLinearGradient(cx,cy,cx+cw,cy+cw);
-          cg.addColorStop(0,'#1d3468'); cg.addColorStop(1,'#0d1830');
-          ctx.fillStyle=cg; ctx.fillRect(cx,cy,cw,cw);
-          ctx.fillStyle='rgba(232,184,75,.85)'; ctx.font='900 220px sans-serif';
-          ctx.fillText('♪',W/2,cy+350);
-        }
-        ctx.restore();
-        ctx.lineWidth=6; ctx.strokeStyle='#e8b84b';
-        rr(ctx,cx,cy,cw,cw,36); ctx.stroke();
-        // title / artist
-        ctx.fillStyle='#ffffff';
-        ctx.font='800 60px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        var tl=wrapLines(ctx,s.title,900,2);
-        var ty=cy+cw+92;
-        tl.forEach(function(l){ ctx.fillText(l,W/2,ty); ty+=72; });
-        ctx.fillStyle='#a9bde0';
-        ctx.font='500 38px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        ctx.fillText(s.artist||'',W/2,ty+6);
-        // lyrics
         var lines=lyricTexts();
         var chosen=picked.map(function(i){return lines[i];}).filter(Boolean);
         if(!chosen.length) chosen=['四大音源 · 一站畅听'];
-        ctx.font='500 45px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        var ly=ty+96;
-        chosen.slice(0,3).forEach(function(l,i){
-          ctx.fillStyle=i===0?'#ffe9b0':'#eaf1ff';
-          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,W/2,ly); ly+=64; });
-        });
-        // footer
-        var fg=ctx.createLinearGradient(240,0,840,0);
-        fg.addColorStop(0,'rgba(232,184,75,0)'); fg.addColorStop(.5,'#e8b84b'); fg.addColorStop(1,'rgba(232,184,75,0)');
-        ctx.fillStyle=fg; ctx.fillRect(240,1286,600,2);
-        ctx.fillStyle='#8298bd';
-        ctx.font='500 30px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        ctx.fillText('站长 Samoye 出品 · 免费无广告',W/2,1330);
+        var st=cardStyle;
+
+        if(st==='paper'){
+          ctx.fillStyle='#f6f1e7'; ctx.fillRect(0,0,W,H);
+          ctx.fillStyle='rgba(160,130,60,.06)';
+          ctx.beginPath(); ctx.arc(950,240,300,0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(80,1150,260,0,Math.PI*2); ctx.fill();
+          brandRow(ctx,avatar,'#2b2620','rgba(43,38,32,.45)','#c9a44a');
+          var cs=660,cx=(W-cs)/2,cy=170;
+          ctx.fillStyle='rgba(60,45,20,.16)'; rr(ctx,cx+10,cy+16,cs,cs,22); ctx.fill();
+          ctx.save(); rr(ctx,cx,cy,cs,cs,22); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,cx,cy,cs);
+          else { ctx.fillStyle='#e7ddc9'; ctx.fillRect(cx,cy,cs,cs); ctx.fillStyle='#a87e1c'; ctx.font='900 200px sans-serif'; ctx.textAlign='center'; ctx.fillText('♪',540,cy+390); }
+          ctx.restore();
+          ctx.lineWidth=2; ctx.strokeStyle='rgba(120,95,40,.35)'; rr(ctx,cx,cy,cs,cs,22); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#1d1a16',artistColor:'#8a8172',firstColor:'#a87e1c',lineColor:'#3d382f',titleY:cy+cs+104});
+          footNote(ctx,'rgba(43,38,32,.42)');
+        }
+        else if(st==='vinyl'){
+          var vg=ctx.createRadialGradient(540,520,120,540,620,980);
+          vg.addColorStop(0,'#232329'); vg.addColorStop(1,'#060607');
+          ctx.fillStyle=vg; ctx.fillRect(0,0,W,H);
+          brandRow(ctx,avatar,'#f5e7c1','rgba(245,231,193,.4)','#e8b84b');
+          var d=620,ccx=540,ccy=500;
+          // grooves
+          ctx.save();
+          ctx.beginPath(); ctx.arc(ccx,ccy,d/2,0,Math.PI*2); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,ccx-d/2,ccy-d/2,d);
+          else { ctx.fillStyle='#17171b'; ctx.fillRect(ccx-d/2,ccy-d/2,d,d); }
+          ctx.restore();
+          for(var g=0;g<5;g++){
+            ctx.lineWidth=1.6; ctx.strokeStyle='rgba(255,255,255,.06)';
+            ctx.beginPath(); ctx.arc(ccx,ccy,d/2-14-g*26,0,Math.PI*2); ctx.stroke();
+          }
+          ctx.lineWidth=5; ctx.strokeStyle='#e8b84b';
+          ctx.beginPath(); ctx.arc(ccx,ccy,d/2,0,Math.PI*2); ctx.stroke();
+          ctx.fillStyle='#0a0a0c';
+          ctx.beginPath(); ctx.arc(ccx,ccy,17,0,Math.PI*2); ctx.fill();
+          ctx.lineWidth=3; ctx.strokeStyle='#e8b84b';
+          ctx.beginPath(); ctx.arc(ccx,ccy,17,0,Math.PI*2); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'#9a9aa0',firstColor:'#ffe9b0',lineColor:'#e8e8ec',titleY:ccy+d/2+118});
+          footNote(ctx,'rgba(245,231,193,.45)');
+        }
+        else if(st==='dream'){
+          var dg=ctx.createLinearGradient(0,0,W,H);
+          dg.addColorStop(0,'#2b1055'); dg.addColorStop(.55,'#5b4a9e'); dg.addColorStop(1,'#b06a9b');
+          ctx.fillStyle=dg; ctx.fillRect(0,0,W,H);
+          ctx.fillStyle='rgba(255,255,255,.10)';
+          ctx.beginPath(); ctx.arc(140,300,90,0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(960,180,60,0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(920,1080,120,0,Math.PI*2); ctx.fill();
+          brandRow(ctx,avatar,'#ffffff','rgba(255,255,255,.55)','rgba(255,255,255,.8)');
+          var cs2=620,cx2=(W-cs2)/2,cy2=180;
+          ctx.save(); rr(ctx,cx2,cy2,cs2,cs2,48); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,cx2,cy2,cs2);
+          else { ctx.fillStyle='rgba(255,255,255,.15)'; ctx.fillRect(cx2,cy2,cs2,cs2); ctx.fillStyle='#fff'; ctx.font='900 200px sans-serif'; ctx.textAlign='center'; ctx.fillText('♪',540,cy2+390); }
+          ctx.restore();
+          ctx.lineWidth=3; ctx.strokeStyle='rgba(255,255,255,.65)'; rr(ctx,cx2,cy2,cs2,cs2,48); ctx.stroke();
+          // glass panel behind text
+          ctx.fillStyle='rgba(255,255,255,.10)';
+          rr(ctx,70,cy2+cs2+44,940,330,28); ctx.fill();
+          ctx.lineWidth=1.5; ctx.strokeStyle='rgba(255,255,255,.22)';
+          rr(ctx,70,cy2+cs2+44,940,330,28); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'rgba(255,255,255,.75)',firstColor:'#ffd9ec',lineColor:'#ffffff',titleY:cy2+cs2+140});
+          footNote(ctx,'rgba(255,255,255,.55)');
+        }
+        else { // navy
+          var bg=ctx.createLinearGradient(0,0,W,H);
+          bg.addColorStop(0,'#14295a'); bg.addColorStop(.55,'#0e1a36'); bg.addColorStop(1,'#0a1226');
+          ctx.fillStyle=bg; ctx.fillRect(0,0,W,H);
+          var glow=ctx.createRadialGradient(540,90,40,540,90,640);
+          glow.addColorStop(0,'rgba(232,184,75,.30)'); glow.addColorStop(1,'rgba(232,184,75,0)');
+          ctx.fillStyle=glow; ctx.fillRect(0,0,W,720);
+          ctx.fillStyle='rgba(232,184,75,.10)';
+          ctx.font='900 130px sans-serif'; ctx.textAlign='left';
+          ctx.fillText('♪',56,330); ctx.fillText('♫',920,620);
+          brandRow(ctx,avatar,'#f3cd72','rgba(207,224,255,.45)','#e8b84b');
+          var cs3=640,cx3=(W-cs3)/2,cy3=180;
+          ctx.save(); rr(ctx,cx3,cy3,cs3,cs3,40); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,cx3,cy3,cs3);
+          else { var cg=ctx.createLinearGradient(cx3,cy3,cx3+cs3,cy3+cs3); cg.addColorStop(0,'#1d3468'); cg.addColorStop(1,'#0d1830'); ctx.fillStyle=cg; ctx.fillRect(cx3,cy3,cs3,cs3); ctx.fillStyle='rgba(232,184,75,.85)'; ctx.font='900 200px sans-serif'; ctx.textAlign='center'; ctx.fillText('♪',540,cy3+400); }
+          ctx.restore();
+          ctx.lineWidth=5; ctx.strokeStyle='#e8b84b'; rr(ctx,cx3,cy3,cs3,cs3,40); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'#a9bde0',firstColor:'#ffe9b0',lineColor:'#eaf1ff',titleY:cy3+cs3+106});
+          var fg=ctx.createLinearGradient(300,0,780,0);
+          fg.addColorStop(0,'rgba(232,184,75,0)'); fg.addColorStop(.5,'rgba(232,184,75,.7)'); fg.addColorStop(1,'rgba(232,184,75,0)');
+          ctx.fillStyle=fg; ctx.fillRect(300,1284,480,2);
+          footNote(ctx,'rgba(169,189,224,.6)');
+        }
         ctx.textAlign='left';
+      }
+      function buildStylePicker(){
+        var box=document.getElementById('share-styles');
+        if(!box) return;
+        box.innerHTML='';
+        STYLES.forEach(function(pair){
+          var b=document.createElement('button');
+          b.className='share-style-chip'+(cardStyle===pair[0]?' active':'');
+          b.textContent=pair[1];
+          b.addEventListener('click',function(){
+            cardStyle=pair[0];
+            buildStylePicker();
+            drawCard(false);
+          });
+          box.appendChild(b);
+        });
       }
       function buildLinePicker(){
         var box=document.getElementById('share-lines');
@@ -6040,9 +6142,8 @@
       }
       function exportBlob(cb){
         var cv=document.getElementById('share-canvas');
-        try{
-          cv.toBlob(function(b){ cb(b); },'image/png');
-        }catch(e){ cb(null); }
+        try{ cv.toBlob(function(b){ cb(b); },'image/png'); }
+        catch(e){ cb(null); }
       }
       function saveCard(){
         exportBlob(function(b){
@@ -6083,6 +6184,7 @@
       document.getElementById('share-card-open').addEventListener('click',function(){
         closeShare();
         picked=[];
+        buildStylePicker();
         buildLinePicker();
         cardModal.classList.add('show');
         drawCard(false);

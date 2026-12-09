@@ -6543,5 +6543,43 @@
 
 
 
+
+<style id="gray-polish">
+/* Gray round 1 on v81.5 (owner order): limit row removed, results pulled up,
+   theme-native detail polish (navy + gold kept, surfaces refined). */
+.limit-row{display:none !important}
+.search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-width:thin; padding-right:2px; }
+@media (max-width:900px){ .search-results-mini{ max-height:64vh !important; } }
+.search-mini-item,.track-item{
+  border-radius:14px !important;
+  background:linear-gradient(155deg, rgba(24,34,70,.92), rgba(13,19,44,.95)) !important;
+  border:1px solid rgba(140,170,255,.10) !important;
+  box-shadow:0 6px 18px rgba(2,6,20,.35), inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+.search-mini-item{ padding:13px 14px !important; margin-bottom:9px; }
+.search-panel .search-row .input{
+  border-radius:12px !important; background:rgba(255,255,255,.05) !important;
+  border:1px solid rgba(255,255,255,.09) !important;
+}
+.search-panel .search-row .input:focus{ border-color:rgba(232,184,75,.45) !important; outline:none; }
+.source-chip{ border-radius:999px !important; }
+body{ -webkit-tap-highlight-color:transparent; }
+</style>
+<script id="gray-fix">
+/* Infinite scroll for search results: near the list bottom, fire the
+   (now hidden) load-more button. The per-source select keeps its value. */
+(function(){
+  var list=document.getElementById('search-mini-list'); if(!list) return;
+  var last=0;
+  list.addEventListener('scroll',function(){
+    if(list.scrollTop+list.clientHeight>=list.scrollHeight-260){
+      var now=Date.now(); if(now-last<1200) return;
+      if(!list.children.length) return;
+      var b=document.getElementById('load-more-btn'); if(!b) return;
+      last=now; b.click();
+    }
+  },{passive:true});
+})();
+</script>
 </body>
 </html>

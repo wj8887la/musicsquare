@@ -6625,7 +6625,7 @@ body{ -webkit-tap-highlight-color:transparent; }
     var iv=setInterval(function(){
       tries++;
       if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; return; }
-      list.scrollIntoView({behavior:'smooth',block:'start'});
+      list.scrollIntoView({behavior:tries>1?'auto':'smooth',block:'start'});
       var top=list.getBoundingClientRect().top;
       if((top>-80&&top<260)||tries>8){ clearInterval(iv); wantJump=false; }
     },180);
@@ -6645,6 +6645,17 @@ body{ -webkit-tap-highlight-color:transparent; }
     }
   }).observe(stEl,{childList:true,characterData:true,subtree:true});
 
+  // picking a song: jump to the player, decisively — an instant snap plus one
+  // confirmation snap, so iOS cannot leave it lagging or half-scrolled.
+  var playerPanel=document.querySelector('.player-panel');
+  document.addEventListener('click',function(e){
+    if(moved||!playerPanel) return;
+    var row=e.target.closest('#search-mini-list .search-mini-item, #playlist-list .track-item');
+    if(!row) return;
+    if(e.target.closest('.track-actions')&&!e.target.closest('.row-play-btn')) return;
+    var snap=function(){ playerPanel.scrollIntoView({behavior:'auto',block:'start'}); };
+    setTimeout(snap,60); setTimeout(snap,450);
+  },true);
 })();
 </script>
 <style id="apple-ui">
@@ -6696,5 +6707,63 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .lossless-pill{ border-radius:999px !important; }
 .lf-head .lyrics-share-btn{ border-radius:999px !important; }
 </style>
+<style id="fold-css">
+.search-panel.fold-on .hist-row,.search-panel.fold-on .source-row{display:none !important}
+#fold-bar{display:none;width:100%;margin:0 0 10px;padding:8px 12px;border-radius:999px;background:rgba(120,120,128,.16);border:1px solid rgba(255,255,255,.08);color:#98989f;font-size:12.5px;cursor:pointer;text-align:center}
+#fold-bar.on{display:block}
+</style>
+<script id="fold-fix">
+(function(){
+  var panel=document.querySelector('.search-panel'); if(!panel) return;
+  var list=document.getElementById('search-mini-list'); if(!list) return;
+  var mini=document.querySelector('.search-results-mini'); if(!mini) return;
+  var bar=document.createElement('button'); bar.type='button'; bar.id='fold-bar'; bar.textContent='搜索条件已折叠 · 点击展开';
+  mini.parentNode.insertBefore(bar, mini);
+  function fold(){ panel.classList.add('fold-on'); bar.classList.add('on'); }
+  function unfold(){ panel.classList.remove('fold-on'); bar.classList.remove('on'); }
+  bar.addEventListener('click', unfold);
+  var stEl=document.getElementById('search-status');
+  if(stEl) new MutationObserver(function(){
+    var tx=stEl.textContent||'';
+    if(/搜索中|正在搜索/.test(tx)) unfold();
+    else if(/完成/.test(tx)&&list.children.length) fold();
+  }).observe(stEl,{childList:true,characterData:true,subtree:true});
+  var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('focus', unfold);
+})();
+</script>
+<style id="color-polish">
+/* Reconnect the Apple surfaces to the app's cover-driven accent: the hue is
+   extracted from the current cover (extractColor sets --accent/--accent-strong),
+   so the whole page breathes with the song instead of one static red. */
+.amb-layer{ filter:saturate(1.65) brightness(.56) !important; }
+.player-panel{ border-color:color-mix(in srgb, var(--accent) 38%, rgba(255,255,255,.09)) !important; }
+.track-item.active,.track-item.playing{ background:color-mix(in srgb, var(--accent) 20%, transparent) !important; }
+.progress-bar,#progress-bar{ background:linear-gradient(90deg, var(--accent), var(--accent-strong)) !important; }
+.play-btn{ box-shadow:0 14px 36px -8px var(--accent), 0 10px 30px rgba(0,0,0,.5) !important; }
+#search-btn{ background:var(--accent) !important; color:#fff !important; border-color:transparent !important; }
+.source-chip input[type="checkbox"]:checked{ background:var(--accent) !important; }
+.lyrics-line.active{ text-shadow:0 0 22px var(--accent) !important; }
+</style>
+<script id="relevance-fix">
+(function(){
+  var list=document.getElementById('search-mini-list'); if(!list) return;
+  var input=document.getElementById('search-input');
+  function norm(t){ return (t||'').toLowerCase().replace(/[\s\-_'".,，。·・/\\]+/g,''); }
+  function apply(){
+    var q=norm(input?input.value:'');
+    if(q.length<2) return;
+    var items=[].slice.call(list.querySelectorAll('.search-mini-item'));
+    if(!items.length) return;
+    var matched=items.map(function(it){
+      var meta=it.querySelector('.mini-meta-main')||it;
+      return norm(meta.textContent).indexOf(q)>=0;
+    });
+    if(matched.indexOf(true)<0) return; // nothing matches: leave the list untouched
+    items.forEach(function(it,i){ it.style.display=matched[i]?'':'none'; });
+  }
+  new MutationObserver(function(){ apply(); }).observe(list,{childList:true});
+  if(input) input.addEventListener('input',function(){ [].forEach.call(list.querySelectorAll('.search-mini-item'),function(it){ it.style.display=''; }); });
+})();
+</script>
 </body>
 </html>

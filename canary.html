@@ -5332,7 +5332,8 @@
                  lastUid:'', lastState:null, hbTimer:null, watchTimer:null, paintTimer:null,
                  intentionalClose:false, applyingPick:false, hostAway:false, connState:'off',
                  backoff:0, reconnectTimer:null, lastCover:'', autoOpen:false,
-                 serverOffset:0, pingAt:0, pendingShared:null, sharedTimer:null, joinTimer:null };
+                 serverOffset:0, pingAt:0, pendingShared:null, sharedTimer:null, joinTimer:null,
+                 tab:'chat', canvasPrev:undefined, _pTitle:null, _pArtist:null, _pIcon:null, _pSec:-1 };
     const LT_SILENT = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYyLjEyLjEwMgAAAAAAAAAAAAAA//tAwAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAANAAAF/gAvLy8vLy8vQUFBQUFBQUFSUlJSUlJSUmNjY2NjY2N1dXV1dXV1dYaGhoaGhoaGl5eXl5eXl6mpqampqampurq6urq6urrLy8vLy8vL3d3d3d3d3d3u7u7u7u7u7v////////8AAAAATGF2YzYyLjI4AAAAAAAAAAAAAAAAJASSAAAAAAAABf5Vs5qDAAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMQpg8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxFMDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDEfIPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMSmA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVV//sQxM+DwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==';
     function ltServerNow(){ return Date.now() + (lt.serverOffset || 0); }
     function ltExpected(m){
@@ -5394,7 +5395,13 @@
         if(!lt.code){ ltBar.style.display='none'; }
         else{
           ltBar.style.display='flex';
-          ltBarText.textContent = '一起听 · 房间 ' + lt.code + ' · ' + ltStatusText() + '（点此返回房间）';
+          let short;
+          if(lt.connState==='connecting') short = '连接中…';
+          else if(lt.connState!=='on') short = '重连中…';
+          else if(lt.role==='guest' && lt.hostAway) short = '房主离开 · 等待中';
+          else if(lt.role==='host') short = '房主 · ' + lt.peers + ' 人在听';
+          else short = '跟随中 · ' + lt.peers + ' 人在听';
+          ltBarText.textContent = '🎧 房间 ' + lt.code + ' · ' + short + ' ›';
         }
       }
       const st = document.getElementById('ltf-status');
@@ -5430,8 +5437,32 @@
       if(lobby) lobby.style.display='block';
       if(room) room.style.display='none';
     }
-    function ltOpenFull(){ if(ltFull){ ltFull.classList.add('show'); ltPaintAll(); ltPaintPlayer(); } }
-    function ltCloseFull(){ if(ltFull) ltFull.classList.remove('show'); }
+    function ltOpenFull(){
+      if(!ltFull) return;
+      ltFull.classList.add('show');
+      if(ltModal) ltModal.classList.remove('show');
+      // The main page's animated particle canvas keeps burning GPU behind
+      // the (opaque) room page; hide it while the room is open.
+      try{ const c = document.getElementById('bg-canvas'); if(c){ if(lt.canvasPrev === undefined) lt.canvasPrev = c.style.display; c.style.display = 'none'; } }catch(e){}
+      ltPaintAll(); ltPaintPlayer();
+    }
+    function ltCloseFull(){
+      if(ltFull) ltFull.classList.remove('show');
+      try{ const c = document.getElementById('bg-canvas'); if(c && lt.canvasPrev !== undefined){ c.style.display = lt.canvasPrev; lt.canvasPrev = undefined; } }catch(e){}
+    }
+    function ltSetTab(name){
+      lt.tab = name;
+      const chat = document.getElementById('ltf-panel-chat');
+      const pick = document.getElementById('ltf-panel-pick');
+      const box = document.getElementById('ltf-chatbox');
+      const tC = document.getElementById('ltf-tab-chat');
+      const tP = document.getElementById('ltf-tab-pick');
+      if(chat) chat.style.display = name === 'chat' ? '' : 'none';
+      if(pick) pick.style.display = name === 'pick' ? '' : 'none';
+      if(box) box.style.display = name === 'chat' ? '' : 'none';
+      if(tC) tC.classList.toggle('active', name === 'chat');
+      if(tP) tP.classList.toggle('active', name === 'pick');
+    }
     function ltAddFeed(text){
       const feed = document.getElementById('ltf-feed');
       if(!feed) return;
@@ -5466,17 +5497,21 @@
     function ltPaintPlayer(){
       if(!ltFull || !ltFull.classList.contains('show')) return;
       const tr = state.currentTrack;
-      const titleEl = document.getElementById('ltf-track');
-      const artistEl = document.getElementById('ltf-artist');
-      if(titleEl) titleEl.textContent = tr ? (tr.title || '') : '暂未选择歌曲';
-      if(artistEl) artistEl.textContent = tr ? (tr.artist || '') : '';
+      // Cache DOM writes: this runs twice a second and rewriting text /
+      // innerHTML unconditionally was a visible jank source on low-end phones.
+      const title = tr ? (tr.title || '') : '暂未选择歌曲';
+      if(title !== lt._pTitle){ lt._pTitle = title; const el = document.getElementById('ltf-track'); if(el) el.textContent = title; }
+      const artist = tr ? (tr.artist || '') : '';
+      if(artist !== lt._pArtist){ lt._pArtist = artist; const el = document.getElementById('ltf-artist'); if(el) el.textContent = artist; }
       const cover = document.getElementById('ltf-cover');
       const ph = document.getElementById('ltf-cover-ph');
-      // Fall back to the site avatar so the room page never looks like a
-      // dead black screen when no track/cover is loaded yet.
-      const src = tr && tr.cover ? tr.cover : 'samoyed-toon.gif';
+      let src = tr && tr.cover ? String(tr.cover) : '';
+      if(src.indexOf('http://') === 0) src = 'https://' + src.slice(7); // mixed content kills raw http covers
+      if(!src) src = 'samoyed-toon.gif';
       if(cover && src !== lt.lastCover){
         lt.lastCover = src;
+        cover.dataset.raw = src;
+        cover.dataset.stage = '0';
         cover.src = src; cover.style.display='block'; if(ph) ph.style.display='none';
       }
       const unlockBtn = document.getElementById('ltf-unlock');
@@ -5487,17 +5522,25 @@
       }
       if(cover) cover.classList.toggle('ltf-spinning', !!(dom.audio && !dom.audio.paused && !dom.audio.ended));
       const a = dom.audio;
-      const cur = document.getElementById('ltf-cur');
-      const dur = document.getElementById('ltf-dur');
-      const fill = document.getElementById('ltf-fill');
-      if(a && cur && dur && fill){
-        const d = a.duration || 0, c = a.currentTime || 0;
-        cur.textContent = formatTime(c);
-        dur.textContent = formatTime(d);
-        fill.style.width = d > 0 ? Math.min(100, (c / d) * 100) + '%' : '0%';
+      if(a){
+        const sec = Math.floor(a.currentTime || 0);
+        const d = a.duration || 0;
+        if(sec !== lt._pSec || (lt._pDur || 0) !== Math.floor(d)){
+          lt._pSec = sec; lt._pDur = Math.floor(d);
+          const cur = document.getElementById('ltf-cur');
+          const dur = document.getElementById('ltf-dur');
+          const fill = document.getElementById('ltf-fill');
+          if(cur) cur.textContent = formatTime(a.currentTime || 0);
+          if(dur) dur.textContent = formatTime(d);
+          if(fill) fill.style.transform = 'scaleX(' + (d > 0 ? Math.min(1, (a.currentTime || 0) / d) : 0) + ')';
+        }
+        const icon = (a.paused || a.ended) ? 'play' : 'pause';
+        if(icon !== lt._pIcon){
+          lt._pIcon = icon;
+          const playBtn = document.getElementById('ltf-play');
+          if(playBtn) playBtn.innerHTML = icon === 'play' ? ICON_PLAY : ICON_PAUSE;
+        }
       }
-      const playBtn = document.getElementById('ltf-play');
-      if(playBtn && a) playBtn.innerHTML = (a.paused || a.ended) ? ICON_PLAY : ICON_PAUSE;
     }
 
     function ltConnect(code, role){
@@ -5773,13 +5816,16 @@
         document.body.appendChild(ltModal);
         document.getElementById('lt-close').addEventListener('click', ()=>ltModal.classList.remove('show'));
         ltModal.addEventListener('click', (e)=>{ if(e.target === ltModal) ltModal.classList.remove('show'); });
-        document.getElementById('lt-create').addEventListener('click', ()=>{ lt.autoOpen = true; ltConnect(ltGenCode(), 'host'); });
+        document.getElementById('lt-create').addEventListener('click', ()=>{
+          ltConnect(ltGenCode(), 'host');
+          ltOpenFull(); // open the room page instantly; connection fills in there
+        });
         document.getElementById('lt-join').addEventListener('click', ()=>{
           const v = (document.getElementById('lt-code-input').value || '').trim().toUpperCase();
           if(v.length < 4){ showToast('先输入房间码'); return; }
-          lt.autoOpen = true;
           ltPrimeAudio(); // unlock the audio element inside this tap (guest sound fix)
           ltConnect(v, 'guest');
+          ltOpenFull(); // open the room page instantly; connection fills in there
         });
         document.getElementById('lt-reopen').addEventListener('click', ()=>{ ltModal.classList.remove('show'); ltOpenFull(); });
         document.getElementById('lt-exit').addEventListener('click', ()=>ltExit(false));
@@ -5793,7 +5839,7 @@
             '<div class="ltf-title">一起听</div>' +
             '<button id="ltf-code" class="chip" type="button"></button>' +
           '</div>' +
-          '<div class="ltf-body">' +
+          '<div class="ltf-player">' +
             '<div class="ltf-cover-wrap"><img id="ltf-cover" alt=""><div id="ltf-cover-ph">♪</div></div>' +
             '<div id="ltf-track">暂未选择歌曲</div>' +
             '<div id="ltf-artist"></div>' +
@@ -5805,23 +5851,29 @@
             '</div>' +
             '<div id="ltf-status" class="lt-desc"></div>' +
             '<button id="ltf-unlock" class="btn" type="button" style="display:none;width:100%;">🔊 点这里开启声音</button>' +
+          '</div>' +
+          '<div class="ltf-tabs">' +
+            '<button id="ltf-tab-chat" class="ltf-tab active" type="button">聊天</button>' +
+            '<button id="ltf-tab-pick" class="ltf-tab" type="button">点歌</button>' +
+          '</div>' +
+          '<div class="ltf-panel" id="ltf-panel-chat"><div id="ltf-feed"></div></div>' +
+          '<div class="ltf-panel" id="ltf-panel-pick" style="display:none;">' +
             '<div class="ltf-searchrow">' +
-              '<input id="ltf-search-input" class="input" type="text" placeholder="在房间里搜歌…" enterkeyhint="search" autocomplete="off">' +
+              '<input id="ltf-search-input" class="input" type="text" placeholder="搜歌名或歌手…" enterkeyhint="search" autocomplete="off">' +
               '<button id="ltf-search-btn" class="btn btn-secondary" type="button">搜索</button>' +
             '</div>' +
+            '<button id="ltf-pick" class="btn btn-secondary" type="button" style="width:100%;">去主列表点歌 ›</button>' +
             '<div id="ltf-results"></div>' +
-            '<div id="ltf-feed"></div>' +
           '</div>' +
           '<div class="ltf-foot">' +
-            '<div class="ltf-emojirow" id="ltf-emojis"></div>' +
-            '<div class="ltf-chatbar">' +
-              '<input id="ltf-chat-input" class="input" type="text" placeholder="说点什么…" maxlength="200" autocomplete="off">' +
-              '<button id="ltf-chat-send" class="btn btn-secondary" type="button">发送</button>' +
+            '<div id="ltf-chatbox">' +
+              '<div class="ltf-emojirow" id="ltf-emojis"></div>' +
+              '<div class="ltf-chatbar">' +
+                '<input id="ltf-chat-input" class="input" type="text" placeholder="说点什么…" maxlength="200" autocomplete="off">' +
+                '<button id="ltf-chat-send" class="btn btn-secondary" type="button">发送</button>' +
+              '</div>' +
             '</div>' +
-            '<div class="ltf-foot-btns">' +
-              '<button id="ltf-pick" class="btn btn-secondary" type="button">去列表点歌</button>' +
-              '<button id="ltf-end" class="btn btn-ghost" type="button">退出房间</button>' +
-            '</div>' +
+            '<div class="ltf-endrow"><button id="ltf-end" class="btn btn-ghost" type="button">退出房间</button></div>' +
           '</div>';
         document.body.appendChild(ltFull);
         document.getElementById('ltf-min').addEventListener('click', ()=>ltCloseFull());
@@ -5841,7 +5893,28 @@
         document.getElementById('ltf-search-btn').addEventListener('click', doSearch);
         if(sInput) sInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); doSearch(); } });
         const coverEl = document.getElementById('ltf-cover');
-        if(coverEl) coverEl.addEventListener('error', ()=>{ coverEl.style.display='none'; const ph = document.getElementById('ltf-cover-ph'); if(ph) ph.style.display='flex'; });
+        if(coverEl) coverEl.addEventListener('error', ()=>{
+          // Cover fallback chain: direct (https-upgraded) -> /img proxy ->
+          // site avatar -> placeholder. Raw http:// covers are blocked as
+          // mixed content, which is why covers died in the room page only.
+          const stage = coverEl.dataset.stage || '0';
+          const raw = coverEl.dataset.raw || '';
+          if(stage === '0' && raw && raw.indexOf('samoyed-toon') === -1){
+            coverEl.dataset.stage = '1';
+            coverEl.src = '/img?u=' + encodeURIComponent(raw);
+          } else if(stage === '1'){
+            coverEl.dataset.stage = '2';
+            coverEl.src = 'samoyed-toon.gif';
+          } else {
+            coverEl.style.display = 'none';
+            const ph = document.getElementById('ltf-cover-ph');
+            if(ph) ph.style.display = 'flex';
+          }
+        });
+        const tabC = document.getElementById('ltf-tab-chat');
+        const tabP = document.getElementById('ltf-tab-pick');
+        if(tabC) tabC.addEventListener('click', ()=>ltSetTab('chat'));
+        if(tabP) tabP.addEventListener('click', ()=>ltSetTab('pick'));
         const chatInput = document.getElementById('ltf-chat-input');
         const doSend = ()=>{ if(chatInput){ ltSendChat(chatInput.value); chatInput.value = ''; } };
         document.getElementById('ltf-chat-send').addEventListener('click', doSend);
@@ -7320,6 +7393,32 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
 .ltf-result-main{ flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .ltf-result-tag{ flex:none; font-size:12px; font-weight:700; color:#fa2d48; }
 #ltf-unlock{ margin:2px 0; }
+/* ===== v84.3: compact room layout + tabs, slim main-page entry ===== */
+#lt-btn{ padding:5px 10px; font-size:12px; gap:5px; }
+#lt-btn svg{ width:14px; height:14px; }
+#lt-bar{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.10); font-size:12px; padding:6px 10px; border-radius:10px; margin-top:8px; }
+.ltf-player{ display:flex; flex-direction:column; align-items:center; padding:6px 22px 4px; flex:none; width:100%; box-sizing:border-box; }
+.ltf-cover-wrap{ width:min(42vw,168px); margin-top:2px; box-shadow:0 14px 34px rgba(0,0,0,.55); }
+#ltf-cover{ will-change:transform; }
+#ltf-track{ margin-top:12px; font-size:19px; }
+#ltf-artist{ margin-top:3px; font-size:13.5px; }
+.ltf-prog{ margin-top:12px; }
+#ltf-fill{ width:100%; transform:scaleX(0); transform-origin:left center; transition:none; }
+.ltf-controls{ margin-top:10px; gap:16px; }
+.ltf-controls .play-btn{ width:56px; height:56px; }
+.ltf-controls .btn-icon{ width:42px; height:42px; }
+#ltf-status{ margin:6px 0 2px; font-size:12.5px; }
+#ltf-unlock{ max-width:520px; }
+.ltf-tabs{ display:flex; gap:6px; margin:10px 16px 0; padding:3px; border-radius:11px; background:rgba(255,255,255,.07); flex:none; }
+.ltf-tab{ flex:1; padding:7px 0; border:none; border-radius:8px; background:transparent; color:var(--text-sub); font-size:13.5px; font-weight:600; cursor:pointer; font-family:inherit; }
+.ltf-tab.active{ background:rgba(255,255,255,.92); color:#000; }
+.ltf-panel{ flex:1; overflow-y:auto; min-height:0; padding:12px 16px 6px; -webkit-overflow-scrolling:touch; width:100%; box-sizing:border-box; }
+#ltf-feed{ max-width:none; margin-top:0; }
+#ltf-results{ margin-top:10px; }
+#ltf-pick{ margin-top:10px; }
+.ltf-foot{ padding:8px 16px calc(10px + env(safe-area-inset-bottom)); gap:8px; }
+.ltf-endrow{ display:flex; justify-content:center; }
+.ltf-endrow .btn{ font-size:12.5px; padding:4px 10px; min-height:0; }
 </style>
 </body>
 </html>

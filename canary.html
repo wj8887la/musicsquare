@@ -1473,7 +1473,7 @@
     .cover-wrapper{ border-color:rgba(148,184,220,.16); }
 
     /* ===== Design v6 (2026-12-07): Immersive ambience — cover-driven atmosphere ===== */
-    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
+    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:blur(46px) saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
     .app{ position:relative; z-index:1; }
     body.has-ambient .app{ background:rgba(9,12,17,.68); }
     .cover-stage{ position:relative; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
@@ -3825,7 +3825,7 @@
       if(act){
         act.classList.add('active');
         const box=dom.lyricsContainer;
-        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
+        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'smooth'});
       }
     }
 
@@ -5120,11 +5120,6 @@
         dom.playerStatus.textContent=t('playerStatusPlaying');
         updateRowPlayIcons();
       });
-      // gray: frame-rate lyric sync while playing (timeupdate alone visibly lags)
-      let lyricRaf=0;
-      function lyricTick(){ updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
-      dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
-      dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('pause',()=>{
         dom.coverImg.classList.remove('is-spinning');
         state.isPlaying=false;
@@ -5349,25 +5344,12 @@
     var ambB=document.createElement('div'); ambB.className='amb-layer';
     document.body.appendChild(ambA); document.body.appendChild(ambB);
     var ambFront=ambA, ambBack=ambB, lastUrl='';
-    function applyAmb(u){
-      ambBack.style.backgroundImage='url("'+u.replace(/"/g,'%22')+'")';
+    function setAmbient(url){
+      if(!url||url===lastUrl) return; lastUrl=url;
+      ambBack.style.backgroundImage='url("'+url.replace(/"/g,'%22')+'")';
       ambBack.style.opacity='1'; ambFront.style.opacity='0';
       var t=ambFront; ambFront=ambBack; ambBack=t;
       document.body.classList.add('has-ambient');
-    }
-    function loadCorsImg(u){ return new Promise(function(res){ var im=new Image(); im.crossOrigin='anonymous'; var to=setTimeout(function(){res(null)},6000); im.onload=function(){clearTimeout(to);res(im)}; im.onerror=function(){clearTimeout(to);res(null)}; im.src=u; }); }
-    function thumbFrom(img){ try{ var c=document.createElement('canvas'); c.width=48; c.height=48; var x=c.getContext('2d'); x.drawImage(img,0,0,48,48); return c.toDataURL('image/jpeg',0.85); }catch(e){ return null; } }
-    async function thumbUrl(url){
-      if(url.indexOf('data:')===0) return url;
-      var https=url.replace(/^http:\/\//i,'https://');
-      var img=await loadCorsImg(https); if(img){ var t=thumbFrom(img); if(t) return t; }
-      var img2=await loadCorsImg('https://music.samoye.bond/img?u='+encodeURIComponent(https)); if(img2){ var t2=thumbFrom(img2); if(t2) return t2; }
-      if(https!==url){ var img3=await loadCorsImg('https://music.samoye.bond/img?u='+encodeURIComponent(url)); if(img3){ var t3=thumbFrom(img3); if(t3) return t3; } }
-      return null;
-    }
-    function setAmbient(url){
-      if(!url||url===lastUrl) return; lastUrl=url;
-      thumbUrl(url).then(function(u){ if(lastUrl===url) applyAmb(u||url); });
     }
 
     /* dominant cover color -> accent (guarded: tainted canvas keeps theme) */
@@ -5950,24 +5932,6 @@
       function closeShare(){ shareModal.classList.remove('show'); }
       function closeCard(){ cardModal.classList.remove('show'); }
 
-      async function loadCoverImg(s){
-        var src=s&&s.cover;
-        if(!src){
-          try{
-            var q=encodeURIComponent(((s&&s.title)||'')+' '+((s&&s.artist)||''));
-            var r=await fetch('https://api.qijieya.cn/meting/?server=netease&type=search&id='+q);
-            var arr=await r.json();
-            if(Array.isArray(arr)){ for(var i=0;i<arr.length;i++){ if(arr[i]&&arr[i].pic){ src=arr[i].pic; break; } } }
-          }catch(e){}
-        }
-        if(!src) return null;
-        var https=src.replace(/^http:\/\//i,'https://');
-        var img=await loadImg(https,true);
-        if(img) return img;
-        var viaProxy=await loadImg('https://music.samoye.bond/img?u='+encodeURIComponent(https),true);
-        if(viaProxy||https===src) return viaProxy;
-        return loadImg('https://music.samoye.bond/img?u='+encodeURIComponent(src),true);
-      }
       function loadImg(src,cors){
         return new Promise(function(res){
           if(!src) return res(null);
@@ -6069,7 +6033,7 @@
         var ctx=cv.getContext('2d');
         var W=1080,H=1350;
         var avatar=await loadImg('samoyed-toon.gif',false);
-        var coverImg=useFallbackCover?avatar:await loadCoverImg(s);
+        var coverImg=useFallbackCover?avatar:await loadImg(s.cover,true);
         var lines=lyricTexts();
         var chosen=picked.map(function(i){return lines[i];}).filter(Boolean);
         if(!chosen.length) chosen=['四大音源 · 一站畅听'];
@@ -6579,147 +6543,5 @@
 
 
 
-
-<style id="gray-polish">
-/* Gray round 1 on v81.5 (owner order): limit row removed, results pulled up,
-   theme-native detail polish (navy + gold kept, surfaces refined). */
-.limit-row{display:none !important}
-.search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-width:thin; padding-right:2px; }
-#gray-toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);z-index:9999;max-width:86vw;padding:10px 18px;border-radius:999px;background:rgba(13,27,62,.92);border:1px solid rgba(240,180,84,.55);color:#f5d9a8;font-size:14px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .3s ease,transform .3s ease;box-shadow:0 10px 30px rgba(0,0,0,.45)}
-#gray-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
-@media (max-width:900px){ .search-results-mini{ max-height:64vh !important; } }
-.search-mini-item,.track-item{
-  border-radius:14px !important;
-  background:linear-gradient(155deg, rgba(24,34,70,.92), rgba(13,19,44,.95)) !important;
-  border:1px solid rgba(140,170,255,.10) !important;
-  box-shadow:0 6px 18px rgba(2,6,20,.35), inset 0 1px 0 rgba(255,255,255,.05) !important;
-}
-.search-mini-item{ padding:13px 14px !important; margin-bottom:9px; }
-.search-panel .search-row .input{
-  border-radius:12px !important; background:rgba(255,255,255,.05) !important;
-  border:1px solid rgba(255,255,255,.09) !important;
-}
-.search-panel .search-row .input:focus{ border-color:rgba(232,184,75,.45) !important; outline:none; }
-.source-chip{ border-radius:999px !important; }
-body{ -webkit-tap-highlight-color:transparent; }
-.search-stats{display:none !important}
-.search-stats.flash{display:flex !important}
-.playlist-list,.lyrics-container{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; }
-</style>
-<script id="gray-fix">
-/* Infinite scroll for search results: near the list bottom, fire the
-   (now hidden) load-more button. The per-source select keeps its value. */
-(function(){
-  var list=document.getElementById('search-mini-list'); if(!list) return;
-  var last=0;
-  list.addEventListener('scroll',function(){
-    if(list.scrollTop+list.clientHeight>=list.scrollHeight-260){
-      var now=Date.now(); if(now-last<1200) return;
-      if(!list.children.length) return;
-      var b=document.getElementById('load-more-btn'); if(!b) return;
-      last=now; b.click();
-    }
-  },{passive:true});
-
-  // scroll-vs-tap guard: a press that turns into a scroll must not click the row on release
-  var SEL='.search-results-mini,.playlist-list,.lyrics-container,#lyrics-full';
-  var sx=0, sy=0, moved=false;
-  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; } },true);
-  document.addEventListener('pointermove',function(e){ if(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12) moved=true; },true);
-  document.addEventListener('click',function(e){ if(moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); moved=false; } },true);
-
-  // after a fresh search: jump straight to the results; zero results flash the stats line once.
-  // iOS Safari scrolls back to the focused input when the keyboard closes, so the jump
-  // retries for ~1.6s until the results actually sit at the top of the screen.
-  var wantJump=false, jumpUserTouched=false;
-  function armJump(){ wantJump=true; jumpUserTouched=false; }
-  var sBtn=document.getElementById('search-btn'); if(sBtn){ sBtn.addEventListener('click',armJump); sBtn.addEventListener('pointerdown',armJump); }
-  var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('keydown',function(e){ if(e.key==='Enter') armJump(); });
-  document.addEventListener('pointerdown',function(){ if(wantJump) jumpUserTouched=true; },true);
-  function jumpToResults(){
-    if(!wantJump||jumpUserTouched){ wantJump=false; return; }
-    var tries=0;
-    var iv=setInterval(function(){
-      tries++;
-      if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; return; }
-      list.scrollIntoView({behavior:'smooth',block:'start'});
-      var top=list.getBoundingClientRect().top;
-      if((top>-80&&top<260)||tries>8){ clearInterval(iv); wantJump=false; }
-    },180);
-  }
-  new MutationObserver(function(){
-    if(window.__suppressJump){ wantJump=false; return; }
-    if(!wantJump) return;
-    if(list.children.length) jumpToResults();
-  }).observe(list,{childList:true});
-  var stEl=document.getElementById('search-status');
-  if(stEl) new MutationObserver(function(){
-    var tx=stEl.textContent||'';
-    if(/搜索中|正在搜索|searching/i.test(tx)) armJump();
-    if(!wantJump) return;
-    if(/完成|complete/i.test(tx)){
-      if(list.children.length){ jumpToResults(); }
-      else { wantJump=false; var row=document.querySelector('.search-stats'); if(row){ row.classList.add('flash'); setTimeout(function(){ row.classList.remove('flash'); },2600); } }
-    }
-  }).observe(stEl,{childList:true,characterData:true,subtree:true});
-
-  // idle auto-shuffle (owner order): a track plays to the end, the app does not
-  // continue, and the user does nothing -> hidden random playback starts and chains.
-  var audioEl=document.getElementById('audio');
-  var hasPlayed=false, idleTimer=0, userStopped=false;
-  var lastProgressAt=0, endedRecently=false;
-  if(audioEl){
-    audioEl.addEventListener('timeupdate',function(){ lastProgressAt=Date.now(); });
-    audioEl.addEventListener('ended',function(){ endedRecently=true; });
-    audioEl.addEventListener('playing',function(){ endedRecently=false; });
-  }
-  function appStuck(){
-    if(!audioEl) return false;
-    if(audioEl.paused) return true;
-    return lastProgressAt>0 && (Date.now()-lastProgressAt>2500);
-  }
-  // pure random: no artist, no similarity — pick any row already on the page
-  function kickRandom(){
-    idleTimer=0;
-    if(!audioEl||userStopped||!endedRecently||!appStuck()) return;
-    var rows=[].slice.call(list.querySelectorAll('.search-mini-item'));
-    if(!rows.length) rows=[].slice.call(document.querySelectorAll('#playlist-list .track-item'));
-    if(!rows.length) return;
-    var t=rows[Math.floor(Math.random()*rows.length)];
-    var pb=t.querySelector('.row-play-btn'); (pb||t).click();
-    var tries=0;
-    var iv=setInterval(function(){
-      tries++;
-      if(audioEl&&!audioEl.paused){
-        clearInterval(iv);
-        var title=((document.getElementById('track-title')||{}).textContent||'').trim();
-        showGrayToast('随机播放：'+title);
-      } else if(tries>14) clearInterval(iv);
-    },300);
-  }
-  function showGrayToast(msg){
-    var el=document.getElementById('gray-toast');
-    if(!el){ el=document.createElement('div'); el.id='gray-toast'; document.body.appendChild(el); }
-    el.textContent=msg;
-    el.classList.add('on');
-    setTimeout(function(){ el.classList.remove('on'); },3400);
-  }
-  if(audioEl){
-    audioEl.addEventListener('play',function(){ hasPlayed=true; userStopped=false; if(idleTimer){ clearTimeout(idleTimer); idleTimer=0; } });
-    var kickTimers=[];
-    function clearKicks(){ kickTimers.forEach(clearTimeout); kickTimers=[]; if(idleTimer){ clearTimeout(idleTimer); idleTimer=0; } }
-    audioEl.addEventListener('playing',function(){ clearKicks(); });
-    audioEl.addEventListener('ended',function(){
-      if(!hasPlayed||userStopped) return;
-      clearKicks();
-      var d=window.__autoRandomDelay||10000;
-      [d, d+7000, d+14000].forEach(function(ms){ kickTimers.push(setTimeout(kickRandom, ms)); });
-    });
-    document.addEventListener('pointerdown',function(){ clearKicks(); },true);
-    var pBtn=document.getElementById('play-btn');
-    if(pBtn) pBtn.addEventListener('click',function(){ if(audioEl&&!audioEl.paused) userStopped=true; });
-  }
-})();
-</script>
 </body>
 </html>

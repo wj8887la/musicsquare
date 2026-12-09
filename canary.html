@@ -2282,8 +2282,7 @@
 
         <div class="lyrics-container">
           <div class="lyrics-head">
-            <span class="lyrics-head-title">歌词</span>
-            <button id="share-btn" class="lyrics-share-btn ripple-target" type="button" title="分享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.3 10.8 15.2 7M8.3 13.2 15.2 17"/></svg><span>分享卡片</span></button>
+            <button id="share-btn" class="lyrics-share-btn ripple-target" type="button" title="分享"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.8" r="2.6"/><circle cx="17.5" cy="18.2" r="2.6"/><path d="M8.3 10.8 15.2 7M8.3 13.2 15.2 17"/></svg><span>分享</span></button>
           </div>
           <div id="lyrics-inner" class="lyrics-inner">
             <div id="lyrics-empty" class="lyrics-empty" data-i18n="lyricsEmpty">
@@ -2316,7 +2315,7 @@
               <div class="playmode-row">
                 <button class="playmode-btn active ripple-target" data-mode="list" title="列表循环"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
                 <button class="playmode-btn ripple-target" data-mode="single" title="单曲循环"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg><span class="mode-one">1</span></button>
-                <button class="playmode-btn ripple-target" data-mode="shuffle" title="随机播放"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg></button>
+                <button class="playmode-btn ripple-target" data-mode="shuffle" title="随机播放"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7c4.5 0 5.5 10 10.5 10h5"/><path d="M15.8 14.4 18.6 17l-2.8 2.6"/><path d="M3 17c2.5 0 4-1.7 5.4-3.8"/><path d="M11.6 10.8C13 8.7 14.5 7 18.5 7"/><path d="M15.8 4.4 18.6 7l-2.8 2.6"/></svg></button>
               </div>
             </div>
             <div id="playlist-select-row" class="playlist-select-row" style="display:none;">
@@ -2423,10 +2422,9 @@
 
   <!-- 分享弹窗（v81 分享系统） -->
   <style>
-    .lyrics-head{position:sticky;top:-10px;z-index:6;display:flex;align-items:center;justify-content:space-between;margin:-10px -18px 4px;padding:12px 18px 8px;background:rgba(5,7,22,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.07);border-radius:16px 16px 0 0}
-    .lyrics-head-title{font-size:13px;letter-spacing:.14em;color:rgba(207,224,255,.55);font-weight:600}
-    .lyrics-share-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid rgba(232,184,75,.45);background:rgba(232,184,75,.10);color:#ffd76a;font-size:13px;font-weight:600;cursor:pointer}
-    .lyrics-share-btn svg{width:15px;height:15px}
+    .lyrics-head{position:sticky;top:2px;z-index:6;height:0;display:flex;justify-content:flex-end;pointer-events:none}
+    .lyrics-share-btn{pointer-events:auto;display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:999px;border:1px solid rgba(232,184,75,.4);background:rgba(10,12,28,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#ffd76a;font-size:12px;font-weight:600;cursor:pointer}
+    .lyrics-share-btn svg{width:13px;height:13px}
     .lyrics-share-btn:active{transform:scale(.96)}
     .share-song-row{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 12px;margin-bottom:14px}
     .share-song-row img{width:52px;height:52px;border-radius:10px;object-fit:cover;background:#223}
@@ -2435,7 +2433,7 @@
     .share-song-artist{font-size:13px;color:#a9bde0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
     .share-menu{display:flex;flex-direction:column;gap:10px}
     .share-menu .btn{width:100%;padding:13px;font-size:15px;border-radius:12px}
-    .share-lines{max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+    .share-lines{max-height:248px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
     .share-line{padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);font-size:14px;color:#cfe0ff;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:center}
     .share-line .ck{color:#e8b84b;font-weight:800;visibility:hidden;flex:none}
     .share-line.picked{border-color:rgba(232,184,75,.75);background:rgba(232,184,75,.10);color:#fff}
@@ -2444,7 +2442,7 @@
     .share-style-chip{flex:1;padding:9px 4px;border-radius:999px;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#cfe0ff;font-size:13.5px;cursor:pointer;white-space:nowrap}
     .share-style-chip.active{border-color:#e8b84b;color:#ffd76a;background:rgba(232,184,75,.12);font-weight:700}
     .share-canvas-wrap{display:flex;justify-content:center;margin-bottom:12px}
-    #share-canvas{width:min(252px,68vw);height:auto;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
+    #share-canvas{width:min(198px,52vw);height:auto;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
     #share-card-modal .modal{max-width:430px}
   </style>
   <div id="share-modal" class="modal-backdrop">
@@ -2480,7 +2478,7 @@
         </div>
         <button id="share-card-close" class="modal-close-btn">×</button>
       </div>
-      <p class="modal-desc">先选卡面风格，再点选最多 3 句歌词，都会自动刷新预览。</p>
+      <p class="modal-desc">先选卡面风格，再点选最多 6 句歌词，都会自动刷新预览。</p>
       <div id="share-styles" class="share-styles"></div>
       <div id="share-lines" class="share-lines"></div>
       <div class="share-canvas-wrap"><canvas id="share-canvas" width="1080" height="1350"></canvas></div>
@@ -5870,7 +5868,7 @@
       var SITE='https://music.samoye.bond';
       var picked=[];
       var cardStyle='navy';
-      var STYLES=[['navy','深蓝经典'],['paper','极简白'],['vinyl','黑金唱片'],['dream','梦幻渐变']];
+      var STYLES=[['navy','深蓝经典'],['paper','网易云白卡'],['vinyl','黑金唱片'],['dream','梦幻渐变'],['blur','封面幻境'],['mag','杂志封面'],['aurora','极光夜空'],['retro','复古拍立得']];
 
       function curSong(){
         var t=(document.getElementById('track-title')||{}).textContent||'';
@@ -5970,22 +5968,36 @@
         ctx.fillText('萨摩耶音乐站 · 站长 Samoye · 免费无广告',540,1316);
       }
       function textBlock(ctx,s,chosen,opt){
-        // opt: {titleColor, artistColor, firstColor, lineColor, titleY}
-        ctx.textAlign='center';
+        // opt: {titleColor, artistColor, firstColor, lineColor, titleY, align, x, titleSize}
+        var left=opt.align==='left';
+        var tx=left?(opt.x||80):540;
+        ctx.textAlign=left?'left':'center';
         ctx.fillStyle=opt.titleColor;
-        ctx.font='800 64px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        ctx.font='800 '+(opt.titleSize||64)+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
         var tl=wrapLines(ctx,s.title,920,2);
         var ty=opt.titleY;
-        tl.forEach(function(l){ ctx.fillText(l,540,ty); ty+=74; });
+        tl.forEach(function(l){ ctx.fillText(l,tx,ty); ty+=(opt.titleSize||64)+10; });
         ctx.fillStyle=opt.artistColor;
         ctx.font='500 37px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        ctx.fillText(s.artist||'',540,ty+4);
-        ctx.font='500 45px "Noto Sans CJK SC","PingFang SC",sans-serif';
-        var ly=ty+100;
-        chosen.slice(0,3).forEach(function(l,i){
+        ctx.fillText(s.artist||'',tx,ty+4);
+        var n=chosen.length;
+        var fs=n<=2?46:(n===3?44:(n===4?40:(n===5?36:33)));
+        var ly0=ty+(n<=3?100:86);
+        // shrink until all picked lines fit above the footer
+        while(fs>26){
+          ctx.font='500 '+fs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          var rows=0;
+          chosen.slice(0,6).forEach(function(l){ rows+=wrapLines(ctx,l,920,2).length; });
+          if(ly0+rows*(fs+15)<=1292) break;
+          fs-=4;
+        }
+        ctx.font='500 '+fs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
+        var ly=ly0;
+        chosen.slice(0,6).forEach(function(l,i){
           ctx.fillStyle=i===0?opt.firstColor:opt.lineColor;
-          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,540,ly); ly+=63; });
+          wrapLines(ctx,l,920,2).forEach(function(wl){ ctx.fillText(wl,tx,ly); ly+=fs+15; });
         });
+        ctx.textAlign='center';
         return ly;
       }
       async function drawCard(useFallbackCover){
@@ -6001,19 +6013,43 @@
         var st=cardStyle;
 
         if(st==='paper'){
-          ctx.fillStyle='#f6f1e7'; ctx.fillRect(0,0,W,H);
-          ctx.fillStyle='rgba(160,130,60,.06)';
-          ctx.beginPath(); ctx.arc(950,240,300,0,Math.PI*2); ctx.fill();
-          ctx.beginPath(); ctx.arc(80,1150,260,0,Math.PI*2); ctx.fill();
+          // NetEase-style white card: small cover + song info header, big left-aligned lyrics as the hero
+          ctx.fillStyle='#f7f5f0'; ctx.fillRect(0,0,W,H);
           brandRow(ctx,avatar,'#2b2620','rgba(43,38,32,.45)','#c9a44a');
-          var cs=660,cx=(W-cs)/2,cy=170;
-          ctx.fillStyle='rgba(60,45,20,.16)'; rr(ctx,cx+10,cy+16,cs,cs,22); ctx.fill();
-          ctx.save(); rr(ctx,cx,cy,cs,cs,22); ctx.clip();
-          if(coverImg) drawCoverImg(ctx,coverImg,cx,cy,cs);
-          else { ctx.fillStyle='#e7ddc9'; ctx.fillRect(cx,cy,cs,cs); ctx.fillStyle='#a87e1c'; ctx.font='900 200px sans-serif'; ctx.textAlign='center'; ctx.fillText('♪',540,cy+390); }
+          var th=118,tx0=80,ty0=150;
+          ctx.save(); rr(ctx,tx0,ty0,th,th,14); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,tx0,ty0,th);
+          else { ctx.fillStyle='#e7ddc9'; ctx.fillRect(tx0,ty0,th,th); }
           ctx.restore();
-          ctx.lineWidth=2; ctx.strokeStyle='rgba(120,95,40,.35)'; rr(ctx,cx,cy,cs,cs,22); ctx.stroke();
-          textBlock(ctx,s,chosen,{titleColor:'#1d1a16',artistColor:'#8a8172',firstColor:'#a87e1c',lineColor:'#3d382f',titleY:cy+cs+104});
+          ctx.lineWidth=1.5; ctx.strokeStyle='rgba(120,95,40,.3)'; rr(ctx,tx0,ty0,th,th,14); ctx.stroke();
+          ctx.textAlign='left';
+          ctx.fillStyle='#191919';
+          ctx.font='800 41px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          var ptl=wrapLines(ctx,s.title,760,2);
+          var pty=ty0+48;
+          ptl.forEach(function(l){ ctx.fillText(l,tx0+th+26,pty); pty+=48; });
+          ctx.fillStyle='#8a8172';
+          ctx.font='500 30px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          ctx.fillText(s.artist||'',tx0+th+26,pty+2);
+          ctx.fillStyle='rgba(200,160,60,.55)'; ctx.fillRect(80,330,920,2);
+          ctx.fillStyle='#c9a44a'; ctx.font='900 92px Georgia,serif';
+          ctx.fillText('“',66,448);
+          var nl=chosen.length;
+          var nfs=nl<=3?54:(nl===4?50:(nl===5?46:42));
+          var ly2=470;
+          while(nfs>30){
+            ctx.font='600 '+nfs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
+            var rws=0;
+            chosen.slice(0,6).forEach(function(l){ rws+=wrapLines(ctx,l,900,2).length; });
+            if(ly2+rws*(nfs+26)<=1240) break;
+            nfs-=4;
+          }
+          ctx.font='600 '+nfs+'px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          chosen.slice(0,6).forEach(function(l,i){
+            ctx.fillStyle=i===0?'#a87e1c':'#232323';
+            wrapLines(ctx,l,900,2).forEach(function(wl){ ctx.fillText(wl,84,ly2); ly2+=nfs+26; });
+          });
+          ctx.textAlign='center';
           footNote(ctx,'rgba(43,38,32,.42)');
         }
         else if(st==='vinyl'){
@@ -6063,6 +6099,97 @@
           rr(ctx,70,cy2+cs2+44,940,330,28); ctx.stroke();
           textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'rgba(255,255,255,.75)',firstColor:'#ffd9ec',lineColor:'#ffffff',titleY:cy2+cs2+140});
           footNote(ctx,'rgba(255,255,255,.55)');
+        }
+        else if(st==='blur'){
+          // cover-blur backdrop (NetEase/Apple-style share poster)
+          ctx.fillStyle='#101018'; ctx.fillRect(0,0,W,H);
+          if(coverImg){
+            ctx.save();
+            try{ ctx.filter='blur(46px) brightness(.72) saturate(1.25)'; }catch(e){}
+            var bs=Math.max((W+160)/coverImg.width,(H+160)/coverImg.height);
+            ctx.drawImage(coverImg,(W-coverImg.width*bs)/2,(H-coverImg.height*bs)/2,coverImg.width*bs,coverImg.height*bs);
+            ctx.restore();
+          }
+          ctx.fillStyle='rgba(8,8,16,.34)'; ctx.fillRect(0,0,W,H);
+          brandRow(ctx,avatar,'#ffffff','rgba(255,255,255,.55)','rgba(255,255,255,.8)');
+          var cs5=560,cx5=(W-cs5)/2,cy5=170;
+          ctx.fillStyle='rgba(0,0,0,.35)'; rr(ctx,cx5+8,cy5+14,cs5,cs5,36); ctx.fill();
+          ctx.save(); rr(ctx,cx5,cy5,cs5,cs5,36); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,cx5,cy5,cs5);
+          else { ctx.fillStyle='rgba(255,255,255,.14)'; ctx.fillRect(cx5,cy5,cs5,cs5); }
+          ctx.restore();
+          ctx.lineWidth=2.5; ctx.strokeStyle='rgba(255,255,255,.5)'; rr(ctx,cx5,cy5,cs5,cs5,36); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'rgba(255,255,255,.78)',firstColor:'#ffe9b0',lineColor:'#ffffff',titleY:cy5+cs5+104});
+          footNote(ctx,'rgba(255,255,255,.55)');
+        }
+        else if(st==='mag'){
+          // magazine cover: full-bleed cover top, editorial left-aligned text
+          ctx.fillStyle='#0b0b10'; ctx.fillRect(0,0,W,H);
+          if(coverImg){
+            ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,780); ctx.clip();
+            var ms=Math.max(W/coverImg.width,780/coverImg.height);
+            ctx.drawImage(coverImg,(W-coverImg.width*ms)/2,(780-coverImg.height*ms)/2,coverImg.width*ms,coverImg.height*ms);
+            ctx.restore();
+          } else { ctx.fillStyle='#1c1c26'; ctx.fillRect(0,0,W,780); }
+          var mg=ctx.createLinearGradient(0,420,0,800);
+          mg.addColorStop(0,'rgba(11,11,16,0)'); mg.addColorStop(1,'rgba(11,11,16,.92)');
+          ctx.fillStyle=mg; ctx.fillRect(0,420,W,380);
+          // brand pill over cover
+          ctx.fillStyle='rgba(8,8,14,.55)'; rr(ctx,44,40,300,64,32); ctx.fill();
+          if(avatar){ ctx.save(); ctx.beginPath(); ctx.arc(84,72,24,0,Math.PI*2); ctx.clip(); ctx.drawImage(avatar,60,48,48,48); ctx.restore(); }
+          ctx.textAlign='left'; ctx.fillStyle='#fff';
+          ctx.font='700 27px "Noto Sans CJK SC","PingFang SC",sans-serif';
+          ctx.fillText('萨摩耶音乐站',122,81);
+          ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.85)';
+          ctx.font='700 24px sans-serif'; ctx.fillText('M U S I C',1036,84);
+          ctx.fillStyle='#e8b84b'; ctx.fillRect(80,606,86,7);
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'#e8b84b',firstColor:'#ffd76a',lineColor:'#f2f2f5',titleY:660,titleSize:70,align:'left',x:80});
+          footNote(ctx,'rgba(255,255,255,.4)');
+        }
+        else if(st==='aurora'){
+          ctx.fillStyle='#070b16'; ctx.fillRect(0,0,W,H);
+          function blob(x,y,r,c1){
+            var bg2=ctx.createRadialGradient(x,y,10,x,y,r);
+            bg2.addColorStop(0,c1); bg2.addColorStop(1,'rgba(0,0,0,0)');
+            ctx.fillStyle=bg2; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+          }
+          blob(240,240,480,'rgba(64,224,208,.34)');
+          blob(880,420,520,'rgba(150,90,255,.32)');
+          blob(560,120,420,'rgba(255,110,180,.20)');
+          blob(900,140,300,'rgba(90,160,255,.26)');
+          ctx.fillStyle='rgba(255,255,255,.75)';
+          [[150,180],[330,90],[760,150],[950,300],[120,520],[990,640],[420,180],[660,90]].forEach(function(p){
+            ctx.beginPath(); ctx.arc(p[0],p[1],2.4,0,Math.PI*2); ctx.fill();
+          });
+          brandRow(ctx,avatar,'#ffffff','rgba(255,255,255,.5)','rgba(255,255,255,.75)');
+          var cs4=620,cx4=(W-cs4)/2,cy4=180;
+          ctx.save(); rr(ctx,cx4,cy4,cs4,cs4,44); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,cx4,cy4,cs4);
+          else { ctx.fillStyle='rgba(255,255,255,.12)'; ctx.fillRect(cx4,cy4,cs4,cs4); }
+          ctx.restore();
+          ctx.lineWidth=2.5; ctx.strokeStyle='rgba(255,255,255,.55)'; rr(ctx,cx4,cy4,cs4,cs4,44); ctx.stroke();
+          textBlock(ctx,s,chosen,{titleColor:'#ffffff',artistColor:'rgba(220,235,255,.8)',firstColor:'#a7f3ea',lineColor:'#ffffff',titleY:cy4+cs4+106});
+          footNote(ctx,'rgba(255,255,255,.5)');
+        }
+        else if(st==='retro'){
+          ctx.fillStyle='#f3e3cb'; ctx.fillRect(0,0,W,H);
+          ctx.fillStyle='rgba(200,64,42,.10)';
+          ctx.beginPath(); ctx.arc(120,1240,300,0,Math.PI*2); ctx.fill();
+          ctx.beginPath(); ctx.arc(1010,180,240,0,Math.PI*2); ctx.fill();
+          brandRow(ctx,avatar,'#7c2d1e','rgba(124,45,30,.5)','#c8402a');
+          // polaroid frame
+          var pw=580,ph=648,px=(W-pw)/2,py=148;
+          ctx.fillStyle='rgba(90,50,20,.18)'; rr(ctx,px+12,py+18,pw,ph,10); ctx.fill();
+          ctx.fillStyle='#fffdf7'; rr(ctx,px,py,pw,ph,10); ctx.fill();
+          var isz=pw-56;
+          ctx.save(); ctx.beginPath(); ctx.rect(px+28,py+28,isz,isz); ctx.clip();
+          if(coverImg) drawCoverImg(ctx,coverImg,px+28,py+28,isz);
+          else { ctx.fillStyle='#e8d9bd'; ctx.fillRect(px+28,py+28,isz,isz); }
+          ctx.restore();
+          ctx.fillStyle='#c8402a'; ctx.font='800 30px "Noto Sans CJK SC","PingFang SC",sans-serif'; ctx.textAlign='center';
+          ctx.fillText('♪ SAMOYE MUSIC ♪',540,py+ph-34);
+          textBlock(ctx,s,chosen,{titleColor:'#33231a',artistColor:'#a08b74',firstColor:'#c8402a',lineColor:'#4a382a',titleY:py+ph+88,titleSize:58});
+          footNote(ctx,'rgba(124,45,30,.45)');
         }
         else { // navy
           var bg=ctx.createLinearGradient(0,0,W,H);
@@ -6130,7 +6257,7 @@
             var p=picked.indexOf(i);
             if(p>=0) picked.splice(p,1);
             else{
-              if(picked.length>=3){ toast('最多选 3 句'); return; }
+              if(picked.length>=6){ toast('最多选 6 句'); return; }
               picked.push(i);
             }
             picked.sort(function(a,b){return a-b;});

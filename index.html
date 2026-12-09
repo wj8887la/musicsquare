@@ -1473,7 +1473,7 @@
     .cover-wrapper{ border-color:rgba(148,184,220,.16); }
 
     /* ===== Design v6 (2026-12-07): Immersive ambience — cover-driven atmosphere ===== */
-    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:blur(46px) saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
+    .amb-layer{ position:fixed; inset:-40px; z-index:0; background-size:cover; background-position:center; filter:saturate(1.5) brightness(.5); opacity:0; transition:opacity 1.4s ease; pointer-events:none; }
     .app{ position:relative; z-index:1; }
     body.has-ambient .app{ background:rgba(9,12,17,.68); }
     .cover-stage{ position:relative; flex-shrink:0; display:flex; align-items:center; justify-content:center; }
@@ -3825,7 +3825,7 @@
       if(act){
         act.classList.add('active');
         const box=dom.lyricsContainer;
-        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'smooth'});
+        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
       }
     }
 
@@ -5120,6 +5120,11 @@
         dom.playerStatus.textContent=t('playerStatusPlaying');
         updateRowPlayIcons();
       });
+      // gray: frame-rate lyric sync while playing (timeupdate alone visibly lags)
+      let lyricRaf=0;
+      function lyricTick(){ updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
+      dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
+      dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('pause',()=>{
         dom.coverImg.classList.remove('is-spinning');
         state.isPlaying=false;
@@ -5344,12 +5349,25 @@
     var ambB=document.createElement('div'); ambB.className='amb-layer';
     document.body.appendChild(ambA); document.body.appendChild(ambB);
     var ambFront=ambA, ambBack=ambB, lastUrl='';
-    function setAmbient(url){
-      if(!url||url===lastUrl) return; lastUrl=url;
-      ambBack.style.backgroundImage='url("'+url.replace(/"/g,'%22')+'")';
+    function applyAmb(u){
+      ambBack.style.backgroundImage='url("'+u.replace(/"/g,'%22')+'")';
       ambBack.style.opacity='1'; ambFront.style.opacity='0';
       var t=ambFront; ambFront=ambBack; ambBack=t;
       document.body.classList.add('has-ambient');
+    }
+    function loadCorsImg(u){ return new Promise(function(res){ var im=new Image(); im.crossOrigin='anonymous'; var to=setTimeout(function(){res(null)},6000); im.onload=function(){clearTimeout(to);res(im)}; im.onerror=function(){clearTimeout(to);res(null)}; im.src=u; }); }
+    function thumbFrom(img){ try{ var c=document.createElement('canvas'); c.width=48; c.height=48; var x=c.getContext('2d'); x.drawImage(img,0,0,48,48); return c.toDataURL('image/jpeg',0.85); }catch(e){ return null; } }
+    async function thumbUrl(url){
+      if(url.indexOf('data:')===0) return url;
+      var https=url.replace(/^http:\/\//i,'https://');
+      var img=await loadCorsImg(https); if(img){ var t=thumbFrom(img); if(t) return t; }
+      var img2=await loadCorsImg('https://music.samoye.bond/img?u='+encodeURIComponent(https)); if(img2){ var t2=thumbFrom(img2); if(t2) return t2; }
+      if(https!==url){ var img3=await loadCorsImg('https://music.samoye.bond/img?u='+encodeURIComponent(url)); if(img3){ var t3=thumbFrom(img3); if(t3) return t3; } }
+      return null;
+    }
+    function setAmbient(url){
+      if(!url||url===lastUrl) return; lastUrl=url;
+      thumbUrl(url).then(function(u){ if(lastUrl===url) applyAmb(u||url); });
     }
 
     /* dominant cover color -> accent (guarded: tainted canvas keeps theme) */
@@ -5932,6 +5950,24 @@
       function closeShare(){ shareModal.classList.remove('show'); }
       function closeCard(){ cardModal.classList.remove('show'); }
 
+      async function loadCoverImg(s){
+        var src=s&&s.cover;
+        if(!src){
+          try{
+            var q=encodeURIComponent(((s&&s.title)||'')+' '+((s&&s.artist)||''));
+            var r=await fetch('https://api.qijieya.cn/meting/?server=netease&type=search&id='+q);
+            var arr=await r.json();
+            if(Array.isArray(arr)){ for(var i=0;i<arr.length;i++){ if(arr[i]&&arr[i].pic){ src=arr[i].pic; break; } } }
+          }catch(e){}
+        }
+        if(!src) return null;
+        var https=src.replace(/^http:\/\//i,'https://');
+        var img=await loadImg(https,true);
+        if(img) return img;
+        var viaProxy=await loadImg('https://music.samoye.bond/img?u='+encodeURIComponent(https),true);
+        if(viaProxy||https===src) return viaProxy;
+        return loadImg('https://music.samoye.bond/img?u='+encodeURIComponent(src),true);
+      }
       function loadImg(src,cors){
         return new Promise(function(res){
           if(!src) return res(null);
@@ -6033,7 +6069,7 @@
         var ctx=cv.getContext('2d');
         var W=1080,H=1350;
         var avatar=await loadImg('samoyed-toon.gif',false);
-        var coverImg=useFallbackCover?avatar:await loadImg(s.cover,true);
+        var coverImg=useFallbackCover?avatar:await loadCoverImg(s);
         var lines=lyricTexts();
         var chosen=picked.map(function(i){return lines[i];}).filter(Boolean);
         if(!chosen.length) chosen=['四大音源 · 一站畅听'];
@@ -6543,5 +6579,122 @@
 
 
 
+
+<style id="gray-polish">
+/* Gray round 1 on v81.5 (owner order): limit row removed, results pulled up,
+   theme-native detail polish (navy + gold kept, surfaces refined). */
+.limit-row{display:none !important}
+.search-results-mini{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; scrollbar-width:thin; padding-right:2px; }
+@media (max-width:900px){ .search-results-mini{ max-height:64vh !important; } }
+body{ -webkit-tap-highlight-color:transparent; }
+.playlist-list,.lyrics-container{ -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y; }
+</style>
+<script id="gray-fix">
+/* Infinite scroll for search results: near the list bottom, fire the
+   (now hidden) load-more button. The per-source select keeps its value. */
+(function(){
+  var list=document.getElementById('search-mini-list'); if(!list) return;
+  var last=0;
+  list.addEventListener('scroll',function(){
+    if(list.scrollTop+list.clientHeight>=list.scrollHeight-260){
+      var now=Date.now(); if(now-last<1200) return;
+      if(!list.children.length) return;
+      var b=document.getElementById('load-more-btn'); if(!b) return;
+      last=now; b.click();
+    }
+  },{passive:true});
+
+  // scroll-vs-tap guard: a press that turns into a scroll must not click the row on release
+  var SEL='.search-results-mini,.playlist-list,.lyrics-container,#lyrics-full';
+  var sx=0, sy=0, moved=false;
+  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; } },true);
+  document.addEventListener('pointermove',function(e){ if(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12) moved=true; },true);
+  document.addEventListener('click',function(e){ if(moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); moved=false; } },true);
+
+  // after a fresh search: jump straight to the results; zero results flash the stats line once.
+  // iOS Safari scrolls back to the focused input when the keyboard closes, so the jump
+  // retries for ~1.6s until the results actually sit at the top of the screen.
+  var wantJump=false, jumpUserTouched=false;
+  function armJump(){ wantJump=true; jumpUserTouched=false; }
+  var sBtn=document.getElementById('search-btn'); if(sBtn){ sBtn.addEventListener('click',armJump); sBtn.addEventListener('pointerdown',armJump); }
+  var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('keydown',function(e){ if(e.key==='Enter') armJump(); });
+  document.addEventListener('pointerdown',function(){ if(wantJump) jumpUserTouched=true; },true);
+  function jumpToResults(){
+    if(!wantJump||jumpUserTouched){ wantJump=false; return; }
+    var tries=0;
+    var iv=setInterval(function(){
+      tries++;
+      if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; return; }
+      list.scrollIntoView({behavior:'smooth',block:'start'});
+      var top=list.getBoundingClientRect().top;
+      if((top>-80&&top<260)||tries>8){ clearInterval(iv); wantJump=false; }
+    },180);
+  }
+  new MutationObserver(function(){
+    if(!wantJump) return;
+    if(list.children.length) jumpToResults();
+  }).observe(list,{childList:true});
+  var stEl=document.getElementById('search-status');
+  if(stEl) new MutationObserver(function(){
+    var tx=stEl.textContent||'';
+    if(/搜索中|正在搜索|searching/i.test(tx)) armJump();
+    if(!wantJump) return;
+    if(/完成|complete/i.test(tx)){
+      if(list.children.length){ jumpToResults(); }
+      else { wantJump=false; }
+    }
+  }).observe(stEl,{childList:true,characterData:true,subtree:true});
+
+})();
+</script>
+<style id="apple-ui">
+/* ===== Apple Music style reskin (canary v82-apple) ===== */
+:root{
+  --bg-dark:#000000;
+  --panel-glass:rgba(28,28,30,0.72);
+  --panel-glass-soft:rgba(28,28,30,0.55);
+  --accent:#fa2d48;
+  --accent-strong:#ff6482;
+  --accent-pink:#ff6482;
+  --accent-blue:#0a84ff;
+  --accent-green:#30d158;
+  --accent-red:#ff453a;
+  --text-main:#ffffff;
+  --text-sub:#98989f;
+  --border-subtle:rgba(255,255,255,0.10);
+}
+html,body{ background:#000 !important; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",system-ui,"Segoe UI",sans-serif !important; -webkit-font-smoothing:antialiased; }
+#bg-canvas{ opacity:.10 !important; }
+.app{ background:#000 !important; box-shadow:none !important; border-color:rgba(255,255,255,.08) !important; }
+header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) saturate(1.6); -webkit-backdrop-filter:blur(24px) saturate(1.6); border:1px solid rgba(255,255,255,0.08) !important; box-shadow:0 8px 24px rgba(0,0,0,0.45) !important; border-radius:20px !important; }
+.title-text h1{ text-shadow:none !important; letter-spacing:0.5px !important; }
+.pikachu-box{ background:rgba(255,255,255,0.06) !important; box-shadow:0 0 0 1px rgba(255,255,255,0.12) !important; }
+.panel{ background:rgba(28,28,30,0.66) !important; backdrop-filter:blur(24px) saturate(1.5); -webkit-backdrop-filter:blur(24px) saturate(1.5); border:1px solid rgba(255,255,255,0.08) !important; box-shadow:0 10px 30px rgba(0,0,0,0.45) !important; border-radius:22px !important; }
+.lyrics-container{ background:rgba(28,28,30,0.50) !important; }
+.btn{ background:rgba(120,120,128,0.22) !important; color:#fff !important; border-color:transparent !important; box-shadow:none !important; border-radius:999px !important; font-weight:600 !important; letter-spacing:-0.01em; }
+.btn-ghost{ background:rgba(120,120,128,0.20) !important; color:#fff !important; }
+.play-btn{ background:#ffffff !important; color:#000000 !important; box-shadow:0 10px 30px rgba(0,0,0,0.5) !important; }
+.input{ background:rgba(120,120,128,0.24) !important; border-color:transparent !important; border-radius:12px !important; color:#fff !important; }
+.input::placeholder{ color:#98989f !important; }
+.chip{ background:rgba(120,120,128,0.18) !important; border-radius:999px !important; }
+.playlist-tab{ border-radius:999px !important; font-weight:600 !important; }
+.playlist-tab.active{ background:#ffffff !important; color:#000000 !important; border-color:transparent !important; }
+.track-item{ border-radius:16px !important; }
+.track-item.active,.track-item.playing{ background:rgba(250,45,72,0.15) !important; }
+.modal{ background:rgba(28,28,30,0.94) !important; border-radius:24px !important; border:1px solid rgba(255,255,255,0.10) !important; backdrop-filter:blur(28px) saturate(1.6); -webkit-backdrop-filter:blur(28px) saturate(1.6); }
+.modal-backdrop{ backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+.lang-btn.active{ background:#ffffff !important; color:#000 !important; }
+.cover-wrapper{ box-shadow:0 18px 44px rgba(0,0,0,0.65) !important; background:radial-gradient(circle at 30% 0, #3a3a3c, #1c1c1e) !important; }
+.cover-disc::before{ box-shadow:inset 0 0 0 1px rgba(255,255,255,0.28), inset 0 1px 2px rgba(255,255,255,0.18) !important; }
+.progress-bar,#progress-bar{ background:#ffffff !important; }
+.progress-handle{ border-color:#ffffff !important; }
+#volume-slider{ accent-color:#e5e5e7 !important; }
+.source-chip input[type="checkbox"]:checked{ background:#fa2d48 !important; border-color:transparent !important; }
+.source-chip input[type="checkbox"]:checked::after{ border-left-color:#fff !important; border-bottom-color:#fff !important; }
+.lyrics-line.active{ background:none !important; -webkit-text-fill-color:#fff !important; color:#fff !important; text-shadow:none !important; font-weight:700; }
+.lf-line.active{ background:none !important; -webkit-text-fill-color:#fff !important; color:#fff !important; }
+.lossless-pill{ border-radius:999px !important; }
+.lf-head .lyrics-share-btn{ border-radius:999px !important; }
+</style>
 </body>
 </html>

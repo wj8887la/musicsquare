@@ -5334,7 +5334,7 @@
     /* ===== Samoye chatroom P0+P1 (2026-12-10, canary) =====
        Single hall, guest identity, text + song cards. Backend: samoye-chat
        Worker + Hall DO. CHAT_BASE is the only hostname knob — move it to an
-       isolated domain before public launch. No sync playback by design. */
+       isolated domain before public launch. Listen-together single-hall sync added 2026-12-11 (canary). */
     (function(){
       var CHAT_BASE = 'https://chat.samoye.bond';
       try { CHAT_BASE = localStorage.getItem('samoye-chat-base') || CHAT_BASE; } catch(e){}
@@ -5366,15 +5366,21 @@
         +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
         +   '<div id="chat-members"></div>'
         +   '<div id="chat-announce"></div>'
+        +   '<div id="chat-sync"><img id="sync-cover" alt=""><div class="sync-main"><div id="sync-title">🎧 一起听</div><div id="sync-sub">连接后显示大厅状态</div></div>'
+        +   '<div id="sync-owner-ctl"><button id="sync-pause-btn" type="button">暂停</button><button id="sync-skip-btn" type="button">切歌</button><button id="sync-clear-btn" type="button">清队列</button></div>'
+        +   '<button id="sync-queue-btn" type="button">队列 0</button><button id="sync-follow-btn" type="button">加入一起听</button></div>'
+        +   '<div id="chat-sync-queue"></div>'
         +   '<div id="chat-list"></div>'
         +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
         +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
         +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
         +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
-        +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button></div>'
-        +   '<div id="chat-input-row"><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
-        +   '<button id="chat-send-btn">发送</button></div><div id="chat-status"></div></div>'
+        +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button><button id="chat-request-song">🎧 点歌到一起听</button></div>'
+        +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
+        +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
+        +   '<button id="chat-send-btn">发送</button></div>'
+        +   '<div id="chat-emoji-panel"></div><div id="chat-status"></div></div>'
         + '</div>';
       document.body.appendChild(overlay);
 
@@ -5405,6 +5411,66 @@
       function trimList(){ while (listEl.children.length > 220) listEl.removeChild(listEl.firstChild); }
       function fmtTime(ts){ var d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 
+      // ---- Reply-quote: long-press (touch) / right-click / hover button
+      // enters reply mode DIRECTLY (Abe: no action menu). Quote bar sits
+      // above the input; server derives the real excerpt from seq.
+      var replyTarget = null; // {seq, nick, excerpt}
+      var quoteBar = $id('chat-quote-bar');
+      function excerptOfMsg(m){
+        if (m.kind === 'card' && m.track) return ('🎵 ' + (m.track.title || '') + (m.track.artist ? ' — ' + m.track.artist : '')).slice(0, 80);
+        return String(m.text || '').slice(0, 80);
+      }
+      function setReply(target){
+        replyTarget = target;
+        if (target) {
+          quoteBar.querySelector('.qb-label').textContent = '回复 ' + target.nick;
+          quoteBar.querySelector('.qb-text').textContent = target.excerpt;
+          quoteBar.classList.add('show');
+          try { inputEl.focus(); } catch(e){}
+        } else {
+          quoteBar.classList.remove('show');
+        }
+      }
+      $id('chat-quote-cancel').addEventListener('click', function(){ setReply(null); inputEl.focus(); });
+      function jumpToSeq(seq){
+        var el = listEl.querySelector('[data-seq="' + seq + '"]');
+        if (!el) return;
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.remove('chat-flash'); void el.offsetWidth; el.classList.add('chat-flash');
+        setTimeout(function(){ el.classList.remove('chat-flash'); }, 1400);
+      }
+      function attachLongPress(row, m){
+        if (!m.seq) return;
+        var timer = null, startX = 0, startY = 0, firedAt = 0;
+        function cancel(){ if (timer) { clearTimeout(timer); timer = null; } row.classList.remove('chat-pressing'); }
+        row.addEventListener('pointerdown', function(e){
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          startX = e.clientX; startY = e.clientY;
+          cancel();
+          row.classList.add('chat-pressing');
+          timer = setTimeout(function(){
+            timer = null; firedAt = Date.now();
+            row.classList.remove('chat-pressing');
+            if (navigator.vibrate) { try { navigator.vibrate(12); } catch(err){} }
+            setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+          }, 450);
+        });
+        row.addEventListener('pointermove', function(e){
+          if (timer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancel();
+        });
+        row.addEventListener('pointerup', cancel);
+        row.addEventListener('pointercancel', cancel);
+        row.addEventListener('pointerleave', cancel);
+        // Suppress the click that follows a long-press (song card play etc.)
+        row.addEventListener('click', function(e){
+          if (Date.now() - firedAt < 600) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
+        row.addEventListener('contextmenu', function(e){
+          e.preventDefault();
+          setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+        });
+      }
+
       function renderMsg(m){
         if (m.seq && seenSeq.has(m.seq)) return;
         if (m.seq) seenSeq.add(m.seq);
@@ -5423,7 +5489,32 @@
         var t = document.createElement('span'); t.textContent = fmtTime(m.ts || Date.now());
         meta.appendChild(n);
         if (m.owner) { var ob = document.createElement('span'); ob.className = 'chat-owner-badge'; ob.textContent = '站长'; meta.appendChild(ob); }
-        meta.appendChild(t); body.appendChild(meta);
+        meta.appendChild(t);
+        if (m.seq) {
+          var rb = document.createElement('button');
+          rb.className = 'chat-reply-btn'; rb.type = 'button'; rb.title = '引用回复'; rb.textContent = '回复';
+          rb.addEventListener('click', function(ev){
+            ev.stopPropagation();
+            setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+          });
+          meta.appendChild(rb);
+        }
+        body.appendChild(meta);
+        if (m.replyTo) {
+          var q = document.createElement('div');
+          q.className = 'chat-quote' + (m.replyTo.deleted ? ' deleted' : '');
+          q.dataset.quoteSeq = m.replyTo.seq || '';
+          if (m.replyTo.deleted) {
+            q.textContent = '引用内容已删除';
+          } else {
+            var qn = document.createElement('span'); qn.className = 'cq-nick'; qn.textContent = '回复 ' + (m.replyTo.nick || '');
+            var qt = document.createElement('span'); qt.className = 'cq-text'; qt.textContent = m.replyTo.excerpt || '';
+            q.appendChild(qn); q.appendChild(qt);
+            q.title = '点击定位原消息';
+            q.addEventListener('click', function(ev){ ev.stopPropagation(); jumpToSeq(m.replyTo.seq); });
+          }
+          body.appendChild(q);
+        }
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
           var cover = m.track.cover || '';
@@ -5444,6 +5535,14 @@
           var play = document.createElement('div'); play.className = 'cc-play';
           play.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
           card.appendChild(play);
+          var qbtn = document.createElement('button');
+          qbtn.className = 'cc-queue'; qbtn.type = 'button'; qbtn.title = '点到一起听队列'; qbtn.textContent = '🎧';
+          qbtn.addEventListener('click', function(ev){
+            ev.stopPropagation();
+            var tr2 = deserializeTrack(m.track);
+            if (tr2) requestSong(tr2);
+          });
+          card.appendChild(qbtn);
           card.addEventListener('click', function(){
             var track = deserializeTrack(m.track);
             if (!track) { showToast('这首歌信息不完整'); return; }
@@ -5458,6 +5557,7 @@
           body.appendChild(bubble);
         }
         row.appendChild(ava); row.appendChild(body);
+        attachLongPress(row, m);
         listEl.appendChild(row); trimList();
         if (panelOpen && stick) scrollBottom();
         if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
@@ -5544,26 +5644,40 @@
             if (ev.data === 'pong') return;
             var m; try { m = JSON.parse(ev.data); } catch(e){ return; }
             if (m.t === 'welcome') {
-              myNick = m.nick; members = m.members || [];
+              myNick = m.nick; members = m.members || []; myOwner = !!m.owner;
               listEl.textContent = ''; seenSeq = new Set();
               (m.history || []).forEach(renderMsg);
               sysLine('欢迎来到萨摩耶聊天室，文明聊天，点歌请发卡片');
               paintOnline(); paintMembers(); scrollBottom();
               setAnnouncements(m.announcements || [], false);
+              if (m.sync) applySync(m.sync, true);
+              for (var pi = 0; pi < 5; pi++) setTimeout(pingClock, pi * 300);
+              if (following) sendSync({ t: 'sync_follow', on: true });
               if (panelOpen && announceExpanded) markAnnSeen();
             } else if (m.t === 'announce') { setAnnouncements(m.announcements || [], true); if (panelOpen) sysLine('📢 官方发布了新公告'); }
             else if (m.t === 'announce_delete') { setAnnouncements(m.announcements || [], false); }
+            else if (m.t === 'sync') { applySync(m.sync, false); }
+            else if (m.t === 'sync_next') { if (m.sync) applySync(m.sync, false); preResolveNext(); }
+            else if (m.t === 'sync_notice') { sysLine(m.text || ''); }
+            else if (m.t === 'sync_queued') { showToast('已加入一起听队列，第 ' + m.position + ' 首'); }
+            else if (m.t === 'sync_pong') { onSyncPong(m); }
             else if (m.t === 'msg') { renderMsg(m); }
             else if (m.t === 'presence') { members = m.members || []; paintOnline(); paintMembers(); }
             else if (m.t === 'reject') { showToast(m.text || '发送失败'); }
-            else if (m.t === 'delete') { var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove(); }
-            else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); sysLine('站长已清屏'); }
-            else if (m.t === 'closed') { closedHall = true; sysLine('聊天室已关闭'); paintOnline(); }
+            else if (m.t === 'delete') {
+              var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove();
+              listEl.querySelectorAll('.chat-quote[data-quote-seq="' + m.seq + '"]').forEach(function(q){
+                q.classList.add('deleted'); q.textContent = '引用内容已删除';
+              });
+              if (replyTarget && replyTarget.seq === m.seq) setReply(null);
+            }
+            else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); setReply(null); sysLine('站长已清屏'); }
+            else if (m.t === 'closed') { closedHall = true; stopSyncLocal(); sysLine('聊天室已关闭'); paintOnline(); }
             else if (m.t === 'kicked') { kicked = true; sysLine(m.text || '你已被移出聊天室'); showToast(m.text || '你已被移出聊天室'); }
           };
           ws.onclose = function(ev){
             connected = false; connecting = false; paintOnline();
-            if (ev.code === 4001) { closedHall = true; paintOnline(); return; }
+            if (ev.code === 4001) { closedHall = true; stopSyncLocal(); paintOnline(); return; }
             if (ev.code === 4002 || ev.code === 4003) { kicked = true; return; }
             if (ev.code === 1006) { lsSet(LS_TOKEN, ''); }
             scheduleReconnect();
@@ -5599,7 +5713,7 @@
       function paintSongBtn(){
         var cur = state.currentTrack;
         sendSongBtn.disabled = !cur;
-        sendSongBtn.textContent = cur ? ('🎵 发《' + (cur.title || '') + '》到聊天室') : '🎵 先播放一首歌，再发到聊天室';
+        sendSongBtn.textContent = cur ? '🎵 发卡片到聊天室' : '🎵 先播一首再发卡片'; sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
@@ -5639,7 +5753,11 @@
         var text = inputEl.value.trim();
         if (!text) return;
         if (!connected) { showToast('还没连上聊天室'); connect(); return; }
-        ws.send(JSON.stringify({ t: 'msg', text: text.slice(0, 200) }));
+        var payload = { t: 'msg', text: text.slice(0, 200) };
+        if (replyTarget) payload.replyTo = replyTarget;
+        ws.send(JSON.stringify(payload));
+        setReply(null);
+        closeEmojiPanel();
         inputEl.value = ''; inputEl.style.height = 'auto';
       }
       $id('chat-send-btn').addEventListener('click', sendText);
@@ -5659,10 +5777,454 @@
         if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
         var slim = serializeTrack(track);
         if (!slim) { showToast('这首歌信息不完整'); return; }
-        ws.send(JSON.stringify({ t: 'card', track: slim }));
+        var cardPayload = { t: 'card', track: slim };
+        if (replyTarget) { cardPayload.replyTo = replyTarget; setReply(null); }
+        ws.send(JSON.stringify(cardPayload));
         if (!panelOpen) openPanel();
       }
       sendSongBtn.addEventListener('click', function(){ sendCard(state.currentTrack); });
+
+      // ---- Emoji panel: curated grid + recent (localStorage), insert at cursor.
+      var EMOJIS = ['😀','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😍','🥰','😘','😋','😎','🤔','😐','😴','🥱','😢','😭','😤','😡','🥺','😳','🤯','🥳','😇','🤗','🫡','👍','👏','🙏','💪','🔥','❤️','💔','🎵','🎶','🎧','🎤','🐶','🐱','🌙','⭐','✨','🍻','☕','🌸'];
+      var emojiPanel = $id('chat-emoji-panel'), emojiBtn = $id('chat-emoji-btn');
+      function recentEmojis(){
+        try { var r = JSON.parse(lsGet('samoye-chat-emoji-recent') || '[]'); return Array.isArray(r) ? r.slice(0, 16) : []; } catch(e){ return []; }
+      }
+      function paintEmojiPanel(){
+        emojiPanel.textContent = '';
+        var recent = recentEmojis();
+        function section(label, list){
+          if (!list.length) return;
+          var h = document.createElement('div'); h.className = 'emoji-label'; h.textContent = label;
+          var grid = document.createElement('div'); grid.className = 'emoji-grid';
+          list.forEach(function(em){
+            var b = document.createElement('button');
+            b.className = 'emoji-cell'; b.type = 'button'; b.textContent = em;
+            b.addEventListener('pointerdown', function(ev){ ev.preventDefault(); });
+            b.addEventListener('click', function(){ insertEmoji(em); });
+            grid.appendChild(b);
+          });
+          emojiPanel.appendChild(h); emojiPanel.appendChild(grid);
+        }
+        section('最近使用', recent);
+        section('常用表情', EMOJIS);
+      }
+      function insertEmoji(em){
+        var start = inputEl.selectionStart != null ? inputEl.selectionStart : inputEl.value.length;
+        var end = inputEl.selectionEnd != null ? inputEl.selectionEnd : start;
+        inputEl.value = (inputEl.value.slice(0, start) + em + inputEl.value.slice(end)).slice(0, 200);
+        var pos = Math.min(start + em.length, inputEl.value.length);
+        try { inputEl.focus(); inputEl.setSelectionRange(pos, pos); } catch(e){}
+        inputEl.dispatchEvent(new Event('input'));
+        var recent = recentEmojis().filter(function(x){ return x !== em; });
+        recent.unshift(em);
+        lsSet('samoye-chat-emoji-recent', JSON.stringify(recent.slice(0, 16)));
+        paintEmojiPanel();
+      }
+      function closeEmojiPanel(){ emojiPanel.classList.remove('show'); emojiBtn.classList.remove('on'); }
+      emojiBtn.addEventListener('pointerdown', function(ev){ ev.preventDefault(); });
+      emojiBtn.addEventListener('click', function(){
+        var opening = !emojiPanel.classList.contains('show');
+        if (opening) { paintEmojiPanel(); emojiPanel.classList.add('show'); emojiBtn.classList.add('on'); }
+        else closeEmojiPanel();
+      });
+      document.addEventListener('pointerdown', function(ev){
+        if (!emojiPanel.classList.contains('show')) return;
+        if (emojiPanel.contains(ev.target) || emojiBtn.contains(ev.target)) return;
+        // Send/input handle the panel themselves; closing here would shift
+        // layout mid-click and swallow the send tap.
+        if (ev.target === inputEl || ev.target.id === 'chat-send-btn') return;
+        closeEmojiPanel();
+      });
+
+
+      // ---- Listen-together （一起听） single-hall sync (2026-12-11) ----
+      // Server anchors {track, startedAt, anchorPos, playing, queue}; each
+      // client resolves its own stream and plays locally. Drift loop keeps
+      // followers aligned; leaving follow mode is always one tap.
+      var syncState = null, following = false, myOwner = false;
+      var clockOffset = 0, clockBestRtt = Infinity, pingSeq = 0;
+      var syncStartToken = 0, switchingTrack = false, lastSyncSeekAt = 0;
+      // Bug-fix state (2026-12-11 soak): explicit user-pause intent + hardened
+      // fallback. pausedSince/lastPlayingAt gate the heuristic; hallSrcAtStart
+      // guards against reporting the previous track's residual duration.
+      var pausedSince = 0, lastPlayingAt = 0, lastPlayTryAt = 0, lastEndedNudgeAt = 0;
+      var hallSrcAtStart = '', hallRetries = {}, msHooked = false, lastDurReportAt = 0;
+      var preResolved = {}; // qid -> track object with audioUrl warmed
+      var sleepArmedAt = 0; // last time the sleep-timer label was seen armed
+      var syncBar = $id('chat-sync'), syncQueueEl = $id('chat-sync-queue');
+      var audioEl = document.getElementById('audio');
+
+      function serverNow(){ return Date.now() + clockOffset; }
+      function livePos(){
+        if (!syncState || !syncState.cur) return 0;
+        var c = syncState.cur;
+        return c.playing ? c.anchorPos + Math.max(0, (serverNow() - c.startedAt) / 1000) : c.anchorPos;
+      }
+      function sendSync(obj){ if (connected && ws) { try { ws.send(JSON.stringify(obj)); } catch(e){} } }
+      function pingClock(){
+        if (!connected) return;
+        sendSync({ t: 'sync_ping', id: ++pingSeq, clientTs: Date.now() });
+      }
+      function onSyncPong(m){
+        var rtt = Date.now() - m.clientTs;
+        if (rtt < clockBestRtt) {
+          clockBestRtt = rtt;
+          clockOffset = m.serverTs + rtt / 2 - Date.now();
+        }
+      }
+      setInterval(function(){ clockBestRtt = Math.max(clockBestRtt, 400); pingClock(); }, 30000);
+
+      function paintSync(){
+        var cur = syncState && syncState.cur;
+        var queue = (syncState && syncState.queue) || [];
+        syncBar.classList.add('show');
+        var titleEl = $id('sync-title'), subEl = $id('sync-sub'), coverEl = $id('sync-cover');
+        if (cur) {
+          titleEl.textContent = (cur.playing ? '🎧 一起听 · ' : '⏸ 一起听已暂停 · ') + (cur.track.title || '');
+          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' 点的 · ' + (syncState.followers || 0) + ' 人跟随 · 队列 ' + queue.length + ' 首' + (following ? '' : ' · 你未跟随');
+          if (cur.track.cover && /^https:\/\//i.test(cur.track.cover)) { coverEl.src = cur.track.cover; coverEl.style.display = 'block'; }
+          else coverEl.style.display = 'none';
+        } else {
+          titleEl.textContent = '🎧 一起听 · 等待点歌';
+          subEl.textContent = queue.length ? ('队列 ' + queue.length + ' 首') : '点下方「点歌到一起听」，全厅一起听同一首';
+          coverEl.style.display = 'none';
+        }
+        var fb = $id('sync-follow-btn');
+        fb.textContent = following ? '退出跟随' : '加入一起听';
+        fb.classList.toggle('on', following);
+        $id('sync-queue-btn').textContent = '队列 ' + queue.length;
+        $id('sync-owner-ctl').style.display = myOwner ? 'flex' : 'none';
+        if (myOwner) $id('sync-pause-btn').textContent = (cur && cur.playing) ? '暂停' : '继续';
+        // queue list
+        syncQueueEl.textContent = '';
+        if (!queue.length) {
+          var e = document.createElement('div'); e.className = 'sync-q-empty'; e.textContent = '队列空空的，来点一首吧';
+          syncQueueEl.appendChild(e);
+        }
+        queue.forEach(function(q, i){
+          var row = document.createElement('div'); row.className = 'sync-q-row';
+          var n = document.createElement('span'); n.className = 'sync-q-idx'; n.textContent = (i + 1) + '.';
+          var t = document.createElement('span'); t.className = 'sync-q-title';
+          t.textContent = (q.track.title || '') + (q.track.artist ? ' — ' + q.track.artist : '');
+          var by = document.createElement('span'); by.className = 'sync-q-by'; by.textContent = q.nick;
+          row.appendChild(n); row.appendChild(t); row.appendChild(by);
+          if (myOwner) {
+            var rm = document.createElement('button'); rm.className = 'sync-q-rm'; rm.type = 'button'; rm.textContent = '×'; rm.title = '移出队列';
+            rm.addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'remove', qid: q.qid }); });
+            row.appendChild(rm);
+          }
+          syncQueueEl.appendChild(row);
+        });
+      }
+
+      // True only when the <audio> element is really loaded with the hall
+      // track. state.currentTrack flips synchronously in playTrack while the
+      // src swaps async — without this, reportDuration() read the PREVIOUS
+      // track's residual duration and the server locked it in (soak Bug 2).
+      function srcIsHallTrack(){
+        if (!syncState || !syncState.cur || !audioEl || !audioEl.currentSrc) return false;
+        if (!state.currentTrack || state.currentTrack.uid !== syncState.cur.track.uid) return false;
+        if (audioEl.currentSrc !== hallSrcAtStart) return true;
+        return !!(state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl);
+      }
+      function reportDuration(){
+        if (!syncState || !syncState.cur || !audioEl || switchingTrack) return;
+        if (!srcIsHallTrack() || audioEl.ended) return;
+        var d = audioEl.duration;
+        if (isFinite(d) && d > 0) {
+          lastDurReportAt = Date.now();
+          sendSync({ t: 'sync_duration', id: syncState.cur.id, duration: Math.round(d) });
+        }
+      }
+      // Report duration only when the server lacks it or disagrees (>2s).
+      // Kuwo (and any slow-metadata source) often has duration=NaN at
+      // waitReady time; loadedmetadata/durationchange below catch it later.
+      // Without this the server duration stayed 0 and the hall never
+      // auto-advanced (hell-test Bug 1).
+      function maybeReportDuration(){
+        if (!following || !syncState || !syncState.cur || !audioEl) return;
+        if (!isFinite(audioEl.duration) || audioEl.duration <= 0) return;
+        var sd = syncState.cur.duration || 0;
+        if (!sd || Math.abs(audioEl.duration - sd) > 2) reportDuration();
+      }
+      if (audioEl) {
+        audioEl.addEventListener('loadedmetadata', maybeReportDuration);
+        audioEl.addEventListener('durationchange', maybeReportDuration);
+        audioEl.addEventListener('canplay', maybeReportDuration);
+      }
+      function seekToLive(){
+        if (!audioEl || !syncState || !syncState.cur) return;
+        var target = livePos();
+        if (isFinite(audioEl.duration) && audioEl.duration > 0) target = Math.min(target, Math.max(0, audioEl.duration - 0.3));
+        try { audioEl.currentTime = target; lastSyncSeekAt = Date.now(); } catch(e){}
+      }
+      function startHallTrack(){
+        if (!syncState || !syncState.cur) return;
+        var cur = syncState.cur;
+        var token = ++syncStartToken;
+        var track = preResolved[cur.id] || deserializeTrack(cur.track);
+        if (!track) { showToast('大厅这首歌信息不完整'); return; }
+        if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+        // Rejoin fast path: same hall track already loaded (rapid
+        // follow/unfollow toggling used to reload the stream every time and
+        // took ~60s to reconverge). Seek straight to live position.
+        if (audioEl && state.currentTrack && state.currentTrack.uid === cur.track.uid
+            && state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl
+            && audioEl.readyState >= 2 && !audioEl.ended) {
+          hallSrcAtStart = '';
+          seekToLive();
+          if (cur.playing) { var pf = audioEl.play(); if (pf && pf.catch) pf.catch(function(){}); }
+          else { try { audioEl.pause(); } catch(e){} }
+          maybeReportDuration();
+          return;
+        }
+        switchingTrack = true;
+        pausedSince = 0; lastPlayingAt = Date.now();
+        hallSrcAtStart = audioEl ? (audioEl.currentSrc || '') : '';
+        var p = playTrack(track);
+        var tries = 0;
+        (function waitReady(){
+          if (token !== syncStartToken || !following) { switchingTrack = false; return; }
+          tries++;
+          if (audioEl && audioEl.readyState >= 2 && !audioEl.paused && srcIsHallTrack()) {
+            switchingTrack = false;
+            seekToLive();
+            reportDuration();
+            if (syncState && syncState.cur && !syncState.cur.playing) { try { audioEl.pause(); } catch(e){} }
+            return;
+          }
+          if (tries > 60) { switchingTrack = false; reportDuration(); return; }
+          setTimeout(waitReady, 250);
+        })();
+        if (p && p.catch) p.catch(function(){});
+      }
+      function applySync(next, isWelcome){
+        var prevId = syncState && syncState.cur ? syncState.cur.id : null;
+        syncState = next;
+        paintSync();
+        preResolveNext();
+        if (!following) return;
+        if (!syncState.cur) {
+          // Hall idle: stop following playback gracefully (keep local track paused)
+          if (audioEl && !audioEl.paused) { try { audioEl.pause(); } catch(e){} }
+          showToast('一起听队列播完了，点一首继续');
+          return;
+        }
+        var cur = syncState.cur;
+        var minePlaying = state.currentTrack && state.currentTrack.uid === cur.track.uid && audioEl && audioEl.src;
+        if (cur.id !== prevId || !minePlaying) { startHallTrack(); return; }
+        if (!cur.playing && audioEl && !audioEl.paused) { try { audioEl.pause(); } catch(e){} }
+        if (cur.playing && audioEl && audioEl.paused && !switchingTrack) {
+          seekToLive();
+          var pr = audioEl.play(); if (pr && pr.catch) pr.catch(function(){});
+        }
+      }
+      function preResolveNext(){
+        if (!syncState || !syncState.queue || !syncState.queue.length) return;
+        var head = syncState.queue[0];
+        if (preResolved[head.qid]) return;
+        var remain = syncState.cur && syncState.cur.duration ? syncState.cur.duration - livePos() : 999;
+        if (remain > 45 && syncState.cur) return;
+        var track = deserializeTrack(head.track);
+        if (!track) return;
+        preResolved[head.qid] = track;
+        if (typeof ensureTrackDetails === 'function') ensureTrackDetails(track).catch(function(){});
+      }
+      // Leaving follow must be obvious: toast + sync-bar flash + the sub-line
+      // gains 你未跟随 (paintSync). Silent kicks froze soak clients (Bug 1).
+      function exitFollow(msg){
+        if (!following) return;
+        setFollowing(false);
+        showToast(msg || '已退出跟随，自由听歌');
+        syncBar.classList.remove('sync-flash');
+        void syncBar.offsetWidth;
+        syncBar.classList.add('sync-flash');
+        setTimeout(function(){ syncBar.classList.remove('sync-flash'); }, 2600);
+      }
+      // Explicit user-pause intent (primary signal): player button, current-row
+      // button, spacebar, Media Session pause. Inferring intent from audio
+      // state alone misfired on loading/ended/transition gaps.
+      function userPauseIntent(){
+        if (following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) exitFollow();
+      }
+      document.addEventListener('click', function(ev){
+        if (!ev.target || !ev.target.closest) return;
+        if (ev.target.closest('#play-btn')) { userPauseIntent(); return; }
+        var rb = ev.target.closest('.row-play-btn');
+        if (rb && syncState && syncState.cur && rb.dataset.uid === syncState.cur.track.uid) userPauseIntent();
+      }, true);
+      document.addEventListener('keydown', function(ev){
+        if (ev.code !== 'Space') return;
+        var tag = document.activeElement && document.activeElement.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        userPauseIntent();
+      }, true);
+      function hookMediaSession(){
+        if (msHooked || !('mediaSession' in navigator)) return;
+        msHooked = true;
+        try {
+          navigator.mediaSession.setActionHandler('pause', function(){
+            userPauseIntent();
+            if (audioEl) audioEl.pause();
+          });
+          navigator.mediaSession.setActionHandler('play', function(){
+            if (following && syncState && syncState.cur && syncState.cur.playing) seekToLive();
+            if (audioEl) { var p = audioEl.play(); if (p && p.catch) p.catch(function(){}); }
+          });
+        } catch(e){}
+      }
+      // Hall closed by admin: stop sync playback + clear following locally.
+      // Server clears sync state and broadcasts sync-clear + closed, but the
+      // socket dies right after, so the client must not keep playing/following.
+      function stopSyncLocal(){
+        var wasFollowing = following;
+        following = false;
+        syncStartToken++;
+        switchingTrack = false;
+        if (audioEl) { audioEl.playbackRate = 1; try { audioEl.pause(); } catch(e){} }
+        syncState = { cur: null, queue: [], followers: 0 };
+        paintSync();
+        if (wasFollowing) showToast('聊天室已关闭，已退出一起听');
+      }
+      // Sleep timer expiry = explicit pause intent (hell-test Bug 2): the
+      // timer pauses audio directly, then the drift watchdog revived it and
+      // fought for ~25s. The timer label (#sleep-lab) is visible while armed
+      // and hides in the same tick as the expiry pause, so watch for
+      // armed -> disarmed + paused and exit follow immediately.
+      function sleepArmed(){
+        var lab = $id('sleep-lab');
+        return !!(lab && lab.style.display !== 'none' && lab.textContent);
+      }
+      setInterval(function(){
+        if (sleepArmed()) { sleepArmedAt = Date.now(); return; }
+        if (following && syncState && syncState.cur && syncState.cur.playing
+            && audioEl && audioEl.paused && !audioEl.ended && audioEl.readyState >= 2
+            && sleepArmedAt && Date.now() - sleepArmedAt < 1500) {
+          sleepArmedAt = 0;
+          exitFollow('定时关闭：已退出跟随');
+        }
+      }, 400);
+      // Drift correction loop
+      setInterval(function(){
+        if (!following || !syncState || !syncState.cur || !audioEl || switchingTrack) { pausedSince = 0; return; }
+        if (document.hidden) return;
+        var cur = syncState.cur;
+        if (!state.currentTrack || state.currentTrack.uid !== cur.track.uid) return;
+        if (!cur.playing) { pausedSince = 0; return; }
+        var now = Date.now(), live = livePos();
+        var dur = cur.duration || (isFinite(audioEl.duration) ? audioEl.duration : 0);
+        if (audioEl.paused) {
+          // Ended / near-end / server past end: NEVER a user pause. Nudge the
+          // server to advance (throttled) or resume; waiting silently here is
+          // what froze all soak clients after the 2nd auto-advance.
+          var localDur = isFinite(audioEl.duration) ? audioEl.duration : 0;
+          if (audioEl.ended || (dur && live >= dur - 8) || (localDur && audioEl.currentTime >= localDur - 8)) {
+            pausedSince = 0;
+            if ((dur && live >= dur - 2) || audioEl.ended) {
+              if (now - lastEndedNudgeAt > 8000) { lastEndedNudgeAt = now; sendSync({ t: 'sync_ended', id: cur.id }); }
+            } else if (!audioEl.ended && srcIsHallTrack() && now - lastPlayTryAt > 3000) {
+              lastPlayTryAt = now; seekToLive();
+              var p1 = audioEl.play(); if (p1 && p1.catch) p1.catch(function(){});
+            }
+            return;
+          }
+          // Buffering / loading / seeking shortly after playing: transition
+          // gap, not intent. Resume instead of kicking.
+          if ((audioEl.readyState < 3 || audioEl.seeking || (audioEl.networkState === 2 && audioEl.readyState < 4)) && now - lastPlayingAt < 20000) {
+            pausedSince = 0;
+            if (srcIsHallTrack() && now - lastPlayTryAt > 3000) {
+              lastPlayTryAt = now;
+              var p2 = audioEl.play(); if (p2 && p2.catch) p2.catch(function(){});
+            }
+            return;
+          }
+          // Fallback heuristic (unhooked pause paths, e.g. sleep timer):
+          // sustained >5s, fully buffered, clearly mid-track, well clear of
+          // the last sync seek. Anything less keeps following.
+          if (!pausedSince) pausedSince = now;
+          if (now - pausedSince > 5000 && now - lastSyncSeekAt > 8000 && audioEl.readyState >= 3
+              && live > 10 && (!dur || live < dur - 15)) {
+            pausedSince = 0;
+            exitFollow();
+          }
+          return;
+        }
+        pausedSince = 0;
+        lastPlayingAt = now;
+        var drift = live - audioEl.currentTime;
+        if (Math.abs(drift) > 1.5) { seekToLive(); audioEl.playbackRate = 1; }
+        else if (drift > 0.3) audioEl.playbackRate = 1.05;
+        else if (drift < -0.3) audioEl.playbackRate = 0.95;
+        else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
+        // Re-report duration if server value disagrees with our loaded track
+        // (feeds the server's majority-correction; src-guarded).
+        if (isFinite(audioEl.duration) && audioEl.duration > 0
+            && (!cur.duration || Math.abs(audioEl.duration - cur.duration) > 2)
+            && now - lastDurReportAt > 5000) reportDuration();
+        preResolveNext();
+      }, 1000);
+      document.addEventListener('visibilitychange', function(){
+        if (!document.hidden && following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) {
+          if (Math.abs(livePos() - audioEl.currentTime) > 1.5) seekToLive();
+        }
+      });
+      // Intercept local auto-advance while following: server decides next.
+      document.addEventListener('ended', function(ev){
+        if (!following) return;
+        ev.stopPropagation();
+        if (audioEl) audioEl.playbackRate = 1;
+        if (syncState && syncState.cur) sendSync({ t: 'sync_ended', id: syncState.cur.id });
+      }, true);
+
+      function setFollowing(on){
+        following = on;
+        sendSync({ t: 'sync_follow', on: on });
+        if (audioEl) audioEl.playbackRate = 1;
+        paintSync();
+        if (on) {
+          hookMediaSession();
+          lastPlayingAt = Date.now(); pausedSince = 0;
+          for (var i = 0; i < 5; i++) setTimeout(pingClock, i * 300);
+          if (syncState && syncState.cur) startHallTrack();
+          else showToast('已加入一起听，点一首歌开始吧');
+        }
+      }
+      $id('sync-follow-btn').addEventListener('click', function(){
+        if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
+        if (!connected) { openPanel(); showToast('正在连接聊天室'); return; }
+        setFollowing(!following);
+      });
+      $id('sync-queue-btn').addEventListener('click', function(){
+        syncQueueEl.classList.toggle('show'); paintSync();
+      });
+      $id('sync-pause-btn').addEventListener('click', function(){
+        if (!syncState || !syncState.cur) return;
+        sendSync({ t: 'sync_control', action: syncState.cur.playing ? 'pause' : 'resume' });
+      });
+      $id('sync-skip-btn').addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'skip' }); });
+      $id('sync-clear-btn').addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'clear' }); });
+
+      function requestSong(track){
+        if (!track) { showToast('先选一首歌'); return; }
+        if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
+        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再点'); return; }
+        var slim = serializeTrack(track);
+        if (!slim) { showToast('这首歌信息不完整'); return; }
+        var dur = 0;
+        if (state.currentTrack && state.currentTrack.uid === track.uid && audioEl && isFinite(audioEl.duration)) dur = Math.round(audioEl.duration);
+        sendSync({ t: 'sync_request', track: slim, duration: dur });
+        if (!following) setFollowing(true);
+        if (!panelOpen) openPanel();
+      }
+      $id('chat-request-song').addEventListener('click', function(){ requestSong(state.currentTrack); });
+      function paintRequestBtn(){
+        var cur = state.currentTrack;
+        var b = $id('chat-request-song');
+        b.disabled = !cur;
+        b.textContent = cur ? '🎧 点歌到一起听' : '🎧 先播一首再点歌'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
+      }
+      setInterval(paintRequestBtn, 1500); paintRequestBtn();
 
       // Per-row "发到聊天室" button on playlist/search rows
       var CHAT_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>';
@@ -5692,7 +6254,7 @@
 
       // Returning guests connect in background so unread badge works
       if (nick) setTimeout(connect, 2500);
-      window.__samoyeChat = { open: openPanel, close: closePanel, sendCard: sendCard, announcements: function(){ return announcements; } };
+      window.__samoyeChat = { open: openPanel, close: closePanel, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
     })();
 
     /*chat-module-end*/
@@ -7256,8 +7818,8 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-foot{ display:none; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid rgba(196,214,182,.12); background:rgba(24,30,20,.92); }
 #chat-foot.show{ display:block; }
 #chat-song-row{ display:flex; gap:8px; margin-bottom:9px; }
-#chat-send-song{ appearance:none; flex:1; border:1px dashed rgba(196,214,182,.3); background:transparent; color:#cfe2ba; border-radius:10px; padding:8px 10px; font-size:13px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#chat-send-song:disabled{ opacity:.45; }
+#chat-send-song, #chat-request-song{ appearance:none; flex:1; border:1px dashed rgba(196,214,182,.3); background:transparent; color:#cfe2ba; border-radius:10px; padding:8px 10px; font-size:13px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-send-song:disabled, #chat-request-song:disabled{ opacity:.45; }
 #chat-input-row{ display:flex; gap:8px; align-items:flex-end; }
 #chat-input{ flex:1; appearance:none; border:1px solid rgba(196,214,182,.2); background:rgba(52,64,45,.45); color:#edf2e6; border-radius:14px; padding:11px 13px; font-size:16px; line-height:1.4; outline:none; resize:none; max-height:96px; font-family:inherit; }
 #chat-input:focus{ border-color:#86a878; }
@@ -7284,6 +7846,73 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 .ann-item-body{ margin-top:4px; font-size:13.5px; line-height:1.65; color:#e8dfc8; white-space:pre-wrap; word-break:break-word; }
 .ann-item:not(.latest){ opacity:.72; }
 #chat-entry-pill .chat-ann-dot{ position:absolute; top:-3px; left:-3px; width:10px; height:10px; border-radius:50%; background:#c9a86a; border:2px solid #12160f; display:none; }
+
+/* Reply-quote + emoji panel (2026-12-11, canary) */
+.chat-msg{ -webkit-touch-callout:none; }
+.chat-msg.chat-pressing .chat-bubble,.chat-msg.chat-pressing .chat-card{ filter:brightness(1.35); }
+.chat-msg.chat-pressing{ transform:scale(.99); }
+.chat-msg{ transition:transform .12s ease; }
+.chat-msg.chat-flash .chat-bubble,.chat-msg.chat-flash .chat-card{ outline:2px solid rgba(201,168,106,.85); outline-offset:2px; }
+.chat-reply-btn{ display:none; appearance:none; border:none; background:none; color:#a9b89a; font-size:11.5px; padding:0 2px; cursor:pointer; }
+.chat-reply-btn:hover{ color:#e6edda; }
+@media (hover:hover){ .chat-msg:hover .chat-reply-btn{ display:inline-block; } }
+.chat-quote{ display:flex; flex-direction:column; gap:1px; margin:0 0 5px; padding:6px 10px; border-left:3px solid rgba(134,168,120,.65);
+  background:rgba(24,30,20,.55); border-radius:6px 10px 10px 6px; cursor:pointer; max-width:100%; }
+.chat-msg.mine .chat-quote{ border-left:none; border-right:3px solid rgba(201,168,106,.7); border-radius:10px 6px 6px 10px; }
+.chat-quote .cq-nick{ font-size:11.5px; font-weight:700; color:#cfe2ba; }
+.chat-quote .cq-text{ font-size:12.5px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-quote.deleted{ font-size:12.5px; color:#8b9680; font-style:italic; cursor:default; }
+#chat-quote-bar{ display:none; align-items:center; gap:8px; margin-bottom:9px; padding:7px 8px 7px 12px;
+  border-left:3px solid #86a878; background:rgba(52,64,45,.5); border-radius:6px 12px 12px 6px; }
+#chat-quote-bar.show{ display:flex; }
+#chat-quote-bar .qb-main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+#chat-quote-bar .qb-label{ font-size:11.5px; font-weight:700; color:#cfe2ba; }
+#chat-quote-bar .qb-text{ font-size:12.5px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-quote-cancel{ appearance:none; flex:none; width:32px; height:32px; border:none; border-radius:50%;
+  background:rgba(24,30,20,.6); color:#e6edda; font-size:18px; line-height:1; cursor:pointer; }
+#chat-emoji-btn{ appearance:none; flex:none; width:44px; height:44px; border:1px solid rgba(196,214,182,.2);
+  background:rgba(52,64,45,.45); border-radius:14px; font-size:20px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+#chat-emoji-btn.on{ border-color:#86a878; background:rgba(116,149,106,.5); }
+#chat-emoji-panel{ display:none; margin-top:9px; padding:8px 4px 4px; max-height:264px; overflow-y:auto;
+  border-top:1px solid rgba(196,214,182,.12); -webkit-overflow-scrolling:touch; }
+#chat-emoji-panel.show{ display:block; }
+.emoji-label{ font-size:11.5px; color:#93a483; margin:4px 6px 6px; letter-spacing:.06em; }
+.emoji-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:2px; }
+.emoji-cell{ appearance:none; border:none; background:none; min-height:44px; font-size:23px; border-radius:10px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.emoji-cell:active{ background:rgba(116,149,106,.45); transform:scale(.92); }
+/* Listen-together sync bar */
+#chat-sync{ display:none; align-items:center; gap:9px; padding:9px 12px; border-bottom:1px solid rgba(196,214,182,.12);
+  background:linear-gradient(145deg, rgba(134,168,120,.20), rgba(52,64,45,.35)); }
+#chat-sync.show{ display:flex; }
+#chat-sync.sync-flash{ animation:syncFlash 1.3s ease-in-out 2; }
+@keyframes syncFlash{ 0%,100%{ box-shadow:inset 0 0 0 0 rgba(224,150,130,0); } 50%{ box-shadow:inset 0 0 0 2px rgba(224,150,130,.85); background:linear-gradient(145deg, rgba(196,85,59,.38), rgba(52,64,45,.35)); } }
+#sync-cover{ width:38px; height:38px; border-radius:9px; object-fit:cover; flex:none; display:none; background:#26301f; }
+#chat-sync .sync-main{ flex:1; min-width:0; }
+#sync-title{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#sync-sub{ font-size:11.5px; color:#a9b89a; line-height:1.35; margin-top:1px; }
+#sync-follow-btn{ flex:none; appearance:none; border:1px solid rgba(196,214,182,.35); cursor:pointer;
+  background:linear-gradient(145deg, rgba(134,168,120,.45), rgba(134,168,120,.20)); color:#eef4e2;
+  border-radius:999px; padding:7px 12px; font:inherit; font-size:12.5px; font-weight:700; }
+#sync-follow-btn.on{ background:rgba(196,85,59,.35); border-color:rgba(224,150,130,.45); }
+#sync-queue-btn{ flex:none; appearance:none; border:1px solid rgba(196,214,182,.18); background:rgba(52,64,45,.45);
+  color:#e6edda; border-radius:999px; padding:6px 10px; font:inherit; font-size:12px; cursor:pointer; }
+#sync-owner-ctl{ display:none; gap:5px; flex:none; }
+#sync-owner-ctl button{ appearance:none; border:1px solid rgba(201,168,106,.45); background:rgba(201,168,106,.16);
+  color:#f0dfba; border-radius:999px; padding:5px 9px; font:inherit; font-size:11.5px; cursor:pointer; }
+#chat-sync-queue{ display:none; padding:8px 14px; border-bottom:1px solid rgba(196,214,182,.10);
+  background:rgba(24,30,20,.7); max-height:168px; overflow-y:auto; }
+#chat-sync-queue.show{ display:block; }
+.sync-q-row{ display:flex; align-items:center; gap:8px; padding:5px 0; font-size:13px; }
+.sync-q-idx{ color:#8b9680; flex:none; }
+.sync-q-title{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sync-q-by{ color:#a9b89a; font-size:11.5px; flex:none; }
+.sync-q-rm{ appearance:none; border:none; background:transparent; color:#c48a6a; font-size:16px; cursor:pointer; padding:2px 6px; }
+.sync-q-empty{ font-size:12.5px; color:#8b9680; padding:4px 0; }
+#chat-song-row{ display:flex; gap:8px; }
+#chat-song-row button{ flex:1; }
+.cc-queue{ flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(196,214,182,.25);
+  background:rgba(52,64,45,.5); cursor:pointer; font-size:15px; display:flex; align-items:center; justify-content:center; }
+@media (max-width:640px){ #sync-owner-ctl button{ padding:5px 7px; } #sync-follow-btn{ padding:7px 10px; } }
 
 </style>
 </body>

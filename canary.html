@@ -5373,8 +5373,10 @@
         +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
         +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button></div>'
-        +   '<div id="chat-input-row"><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
-        +   '<button id="chat-send-btn">发送</button></div><div id="chat-status"></div></div>'
+        +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
+        +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
+        +   '<button id="chat-send-btn">发送</button></div>'
+        +   '<div id="chat-emoji-panel"></div><div id="chat-status"></div></div>'
         + '</div>';
       document.body.appendChild(overlay);
 
@@ -5405,6 +5407,66 @@
       function trimList(){ while (listEl.children.length > 220) listEl.removeChild(listEl.firstChild); }
       function fmtTime(ts){ var d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 
+      // ---- Reply-quote: long-press (touch) / right-click / hover button
+      // enters reply mode DIRECTLY (Abe: no action menu). Quote bar sits
+      // above the input; server derives the real excerpt from seq.
+      var replyTarget = null; // {seq, nick, excerpt}
+      var quoteBar = $id('chat-quote-bar');
+      function excerptOfMsg(m){
+        if (m.kind === 'card' && m.track) return ('🎵 ' + (m.track.title || '') + (m.track.artist ? ' — ' + m.track.artist : '')).slice(0, 80);
+        return String(m.text || '').slice(0, 80);
+      }
+      function setReply(target){
+        replyTarget = target;
+        if (target) {
+          quoteBar.querySelector('.qb-label').textContent = '回复 ' + target.nick;
+          quoteBar.querySelector('.qb-text').textContent = target.excerpt;
+          quoteBar.classList.add('show');
+          try { inputEl.focus(); } catch(e){}
+        } else {
+          quoteBar.classList.remove('show');
+        }
+      }
+      $id('chat-quote-cancel').addEventListener('click', function(){ setReply(null); inputEl.focus(); });
+      function jumpToSeq(seq){
+        var el = listEl.querySelector('[data-seq="' + seq + '"]');
+        if (!el) return;
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.remove('chat-flash'); void el.offsetWidth; el.classList.add('chat-flash');
+        setTimeout(function(){ el.classList.remove('chat-flash'); }, 1400);
+      }
+      function attachLongPress(row, m){
+        if (!m.seq) return;
+        var timer = null, startX = 0, startY = 0, firedAt = 0;
+        function cancel(){ if (timer) { clearTimeout(timer); timer = null; } row.classList.remove('chat-pressing'); }
+        row.addEventListener('pointerdown', function(e){
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          startX = e.clientX; startY = e.clientY;
+          cancel();
+          row.classList.add('chat-pressing');
+          timer = setTimeout(function(){
+            timer = null; firedAt = Date.now();
+            row.classList.remove('chat-pressing');
+            if (navigator.vibrate) { try { navigator.vibrate(12); } catch(err){} }
+            setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+          }, 450);
+        });
+        row.addEventListener('pointermove', function(e){
+          if (timer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancel();
+        });
+        row.addEventListener('pointerup', cancel);
+        row.addEventListener('pointercancel', cancel);
+        row.addEventListener('pointerleave', cancel);
+        // Suppress the click that follows a long-press (song card play etc.)
+        row.addEventListener('click', function(e){
+          if (Date.now() - firedAt < 600) { e.stopPropagation(); e.preventDefault(); }
+        }, true);
+        row.addEventListener('contextmenu', function(e){
+          e.preventDefault();
+          setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+        });
+      }
+
       function renderMsg(m){
         if (m.seq && seenSeq.has(m.seq)) return;
         if (m.seq) seenSeq.add(m.seq);
@@ -5423,7 +5485,32 @@
         var t = document.createElement('span'); t.textContent = fmtTime(m.ts || Date.now());
         meta.appendChild(n);
         if (m.owner) { var ob = document.createElement('span'); ob.className = 'chat-owner-badge'; ob.textContent = '站长'; meta.appendChild(ob); }
-        meta.appendChild(t); body.appendChild(meta);
+        meta.appendChild(t);
+        if (m.seq) {
+          var rb = document.createElement('button');
+          rb.className = 'chat-reply-btn'; rb.type = 'button'; rb.title = '引用回复'; rb.textContent = '回复';
+          rb.addEventListener('click', function(ev){
+            ev.stopPropagation();
+            setReply({ seq: m.seq, nick: m.nick || '', excerpt: excerptOfMsg(m) });
+          });
+          meta.appendChild(rb);
+        }
+        body.appendChild(meta);
+        if (m.replyTo) {
+          var q = document.createElement('div');
+          q.className = 'chat-quote' + (m.replyTo.deleted ? ' deleted' : '');
+          q.dataset.quoteSeq = m.replyTo.seq || '';
+          if (m.replyTo.deleted) {
+            q.textContent = '引用内容已删除';
+          } else {
+            var qn = document.createElement('span'); qn.className = 'cq-nick'; qn.textContent = '回复 ' + (m.replyTo.nick || '');
+            var qt = document.createElement('span'); qt.className = 'cq-text'; qt.textContent = m.replyTo.excerpt || '';
+            q.appendChild(qn); q.appendChild(qt);
+            q.title = '点击定位原消息';
+            q.addEventListener('click', function(ev){ ev.stopPropagation(); jumpToSeq(m.replyTo.seq); });
+          }
+          body.appendChild(q);
+        }
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
           var cover = m.track.cover || '';
@@ -5458,6 +5545,7 @@
           body.appendChild(bubble);
         }
         row.appendChild(ava); row.appendChild(body);
+        attachLongPress(row, m);
         listEl.appendChild(row); trimList();
         if (panelOpen && stick) scrollBottom();
         if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
@@ -5556,8 +5644,14 @@
             else if (m.t === 'msg') { renderMsg(m); }
             else if (m.t === 'presence') { members = m.members || []; paintOnline(); paintMembers(); }
             else if (m.t === 'reject') { showToast(m.text || '发送失败'); }
-            else if (m.t === 'delete') { var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove(); }
-            else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); sysLine('站长已清屏'); }
+            else if (m.t === 'delete') {
+              var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove();
+              listEl.querySelectorAll('.chat-quote[data-quote-seq="' + m.seq + '"]').forEach(function(q){
+                q.classList.add('deleted'); q.textContent = '引用内容已删除';
+              });
+              if (replyTarget && replyTarget.seq === m.seq) setReply(null);
+            }
+            else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); setReply(null); sysLine('站长已清屏'); }
             else if (m.t === 'closed') { closedHall = true; sysLine('聊天室已关闭'); paintOnline(); }
             else if (m.t === 'kicked') { kicked = true; sysLine(m.text || '你已被移出聊天室'); showToast(m.text || '你已被移出聊天室'); }
           };
@@ -5639,7 +5733,11 @@
         var text = inputEl.value.trim();
         if (!text) return;
         if (!connected) { showToast('还没连上聊天室'); connect(); return; }
-        ws.send(JSON.stringify({ t: 'msg', text: text.slice(0, 200) }));
+        var payload = { t: 'msg', text: text.slice(0, 200) };
+        if (replyTarget) payload.replyTo = replyTarget;
+        ws.send(JSON.stringify(payload));
+        setReply(null);
+        closeEmojiPanel();
         inputEl.value = ''; inputEl.style.height = 'auto';
       }
       $id('chat-send-btn').addEventListener('click', sendText);
@@ -5659,10 +5757,65 @@
         if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
         var slim = serializeTrack(track);
         if (!slim) { showToast('这首歌信息不完整'); return; }
-        ws.send(JSON.stringify({ t: 'card', track: slim }));
+        var cardPayload = { t: 'card', track: slim };
+        if (replyTarget) { cardPayload.replyTo = replyTarget; setReply(null); }
+        ws.send(JSON.stringify(cardPayload));
         if (!panelOpen) openPanel();
       }
       sendSongBtn.addEventListener('click', function(){ sendCard(state.currentTrack); });
+
+      // ---- Emoji panel: curated grid + recent (localStorage), insert at cursor.
+      var EMOJIS = ['😀','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😍','🥰','😘','😋','😎','🤔','😐','😴','🥱','😢','😭','😤','😡','🥺','😳','🤯','🥳','😇','🤗','🫡','👍','👏','🙏','💪','🔥','❤️','💔','🎵','🎶','🎧','🎤','🐶','🐱','🌙','⭐','✨','🍻','☕','🌸'];
+      var emojiPanel = $id('chat-emoji-panel'), emojiBtn = $id('chat-emoji-btn');
+      function recentEmojis(){
+        try { var r = JSON.parse(lsGet('samoye-chat-emoji-recent') || '[]'); return Array.isArray(r) ? r.slice(0, 16) : []; } catch(e){ return []; }
+      }
+      function paintEmojiPanel(){
+        emojiPanel.textContent = '';
+        var recent = recentEmojis();
+        function section(label, list){
+          if (!list.length) return;
+          var h = document.createElement('div'); h.className = 'emoji-label'; h.textContent = label;
+          var grid = document.createElement('div'); grid.className = 'emoji-grid';
+          list.forEach(function(em){
+            var b = document.createElement('button');
+            b.className = 'emoji-cell'; b.type = 'button'; b.textContent = em;
+            b.addEventListener('pointerdown', function(ev){ ev.preventDefault(); });
+            b.addEventListener('click', function(){ insertEmoji(em); });
+            grid.appendChild(b);
+          });
+          emojiPanel.appendChild(h); emojiPanel.appendChild(grid);
+        }
+        section('最近使用', recent);
+        section('常用表情', EMOJIS);
+      }
+      function insertEmoji(em){
+        var start = inputEl.selectionStart != null ? inputEl.selectionStart : inputEl.value.length;
+        var end = inputEl.selectionEnd != null ? inputEl.selectionEnd : start;
+        inputEl.value = (inputEl.value.slice(0, start) + em + inputEl.value.slice(end)).slice(0, 200);
+        var pos = Math.min(start + em.length, inputEl.value.length);
+        try { inputEl.focus(); inputEl.setSelectionRange(pos, pos); } catch(e){}
+        inputEl.dispatchEvent(new Event('input'));
+        var recent = recentEmojis().filter(function(x){ return x !== em; });
+        recent.unshift(em);
+        lsSet('samoye-chat-emoji-recent', JSON.stringify(recent.slice(0, 16)));
+        paintEmojiPanel();
+      }
+      function closeEmojiPanel(){ emojiPanel.classList.remove('show'); emojiBtn.classList.remove('on'); }
+      emojiBtn.addEventListener('pointerdown', function(ev){ ev.preventDefault(); });
+      emojiBtn.addEventListener('click', function(){
+        var opening = !emojiPanel.classList.contains('show');
+        if (opening) { paintEmojiPanel(); emojiPanel.classList.add('show'); emojiBtn.classList.add('on'); }
+        else closeEmojiPanel();
+      });
+      document.addEventListener('pointerdown', function(ev){
+        if (!emojiPanel.classList.contains('show')) return;
+        if (emojiPanel.contains(ev.target) || emojiBtn.contains(ev.target)) return;
+        // Send/input handle the panel themselves; closing here would shift
+        // layout mid-click and swallow the send tap.
+        if (ev.target === inputEl || ev.target.id === 'chat-send-btn') return;
+        closeEmojiPanel();
+      });
 
       // Per-row "发到聊天室" button on playlist/search rows
       var CHAT_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>';
@@ -7284,6 +7437,40 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 .ann-item-body{ margin-top:4px; font-size:13.5px; line-height:1.65; color:#e8dfc8; white-space:pre-wrap; word-break:break-word; }
 .ann-item:not(.latest){ opacity:.72; }
 #chat-entry-pill .chat-ann-dot{ position:absolute; top:-3px; left:-3px; width:10px; height:10px; border-radius:50%; background:#c9a86a; border:2px solid #12160f; display:none; }
+
+/* Reply-quote + emoji panel (2026-12-11, canary) */
+.chat-msg{ -webkit-touch-callout:none; }
+.chat-msg.chat-pressing .chat-bubble,.chat-msg.chat-pressing .chat-card{ filter:brightness(1.35); }
+.chat-msg.chat-pressing{ transform:scale(.99); }
+.chat-msg{ transition:transform .12s ease; }
+.chat-msg.chat-flash .chat-bubble,.chat-msg.chat-flash .chat-card{ outline:2px solid rgba(201,168,106,.85); outline-offset:2px; }
+.chat-reply-btn{ display:none; appearance:none; border:none; background:none; color:#a9b89a; font-size:11.5px; padding:0 2px; cursor:pointer; }
+.chat-reply-btn:hover{ color:#e6edda; }
+@media (hover:hover){ .chat-msg:hover .chat-reply-btn{ display:inline-block; } }
+.chat-quote{ display:flex; flex-direction:column; gap:1px; margin:0 0 5px; padding:6px 10px; border-left:3px solid rgba(134,168,120,.65);
+  background:rgba(24,30,20,.55); border-radius:6px 10px 10px 6px; cursor:pointer; max-width:100%; }
+.chat-msg.mine .chat-quote{ border-left:none; border-right:3px solid rgba(201,168,106,.7); border-radius:10px 6px 6px 10px; }
+.chat-quote .cq-nick{ font-size:11.5px; font-weight:700; color:#cfe2ba; }
+.chat-quote .cq-text{ font-size:12.5px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-quote.deleted{ font-size:12.5px; color:#8b9680; font-style:italic; cursor:default; }
+#chat-quote-bar{ display:none; align-items:center; gap:8px; margin-bottom:9px; padding:7px 8px 7px 12px;
+  border-left:3px solid #86a878; background:rgba(52,64,45,.5); border-radius:6px 12px 12px 6px; }
+#chat-quote-bar.show{ display:flex; }
+#chat-quote-bar .qb-main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+#chat-quote-bar .qb-label{ font-size:11.5px; font-weight:700; color:#cfe2ba; }
+#chat-quote-bar .qb-text{ font-size:12.5px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-quote-cancel{ appearance:none; flex:none; width:32px; height:32px; border:none; border-radius:50%;
+  background:rgba(24,30,20,.6); color:#e6edda; font-size:18px; line-height:1; cursor:pointer; }
+#chat-emoji-btn{ appearance:none; flex:none; width:44px; height:44px; border:1px solid rgba(196,214,182,.2);
+  background:rgba(52,64,45,.45); border-radius:14px; font-size:20px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+#chat-emoji-btn.on{ border-color:#86a878; background:rgba(116,149,106,.5); }
+#chat-emoji-panel{ display:none; margin-top:9px; padding:8px 4px 4px; max-height:264px; overflow-y:auto;
+  border-top:1px solid rgba(196,214,182,.12); -webkit-overflow-scrolling:touch; }
+#chat-emoji-panel.show{ display:block; }
+.emoji-label{ font-size:11.5px; color:#93a483; margin:4px 6px 6px; letter-spacing:.06em; }
+.emoji-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:2px; }
+.emoji-cell{ appearance:none; border:none; background:none; min-height:44px; font-size:23px; border-radius:10px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.emoji-cell:active{ background:rgba(116,149,106,.45); transform:scale(.92); }
 
 </style>
 </body>

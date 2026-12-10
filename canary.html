@@ -5346,6 +5346,7 @@
       var nick = lsGet(LS_NICK);
       var ws = null, connected = false, connecting = false, reconnectDelay = 1000, reconnectTimer = null;
       var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false;
+      var pendingClaim = '', nickRejected = false;
       var seenSeq = new Set();
 
       var headerControls = document.querySelector('.header-controls');
@@ -5367,6 +5368,8 @@
         +   '<div id="chat-list"></div>'
         +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
         +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
+        +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
+        +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
         +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button></div>'
         +   '<div id="chat-input-row"><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
@@ -5389,6 +5392,7 @@
           var dot = document.createElement('span'); dot.className = 'm-dot'; dot.style.background = m.color || '#86a878';
           membersEl.appendChild(dot);
           membersEl.appendChild(document.createTextNode(m.nick + (m.uid === uid ? '（我）' : '')));
+          if (m.owner) { var b = document.createElement('span'); b.className = 'chat-owner-badge'; b.textContent = '站长'; membersEl.appendChild(b); }
         });
       }
       function nearBottom(){ return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 140; }
@@ -5416,7 +5420,9 @@
         var meta = document.createElement('div'); meta.className = 'chat-meta';
         var n = document.createElement('span'); n.textContent = m.nick || '';
         var t = document.createElement('span'); t.textContent = fmtTime(m.ts || Date.now());
-        meta.appendChild(n); meta.appendChild(t); body.appendChild(meta);
+        meta.appendChild(n);
+        if (m.owner) { var ob = document.createElement('span'); ob.className = 'chat-owner-badge'; ob.textContent = '站长'; meta.appendChild(ob); }
+        meta.appendChild(t); body.appendChild(meta);
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
           var cover = m.track.cover || '';
@@ -5464,16 +5470,17 @@
           if (parts.length === 4 && parseInt(parts[2]) > Date.now() + 86400000 && decodeURIComponent(parts[1]) === nick) return Promise.resolve(tok);
         }
         return fetch(CHAT_BASE + '/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uid: uid, nick: nick }) })
+          body: JSON.stringify({ uid: uid, nick: nick, claimCode: pendingClaim || undefined }) })
           .then(function(r){ return r.json().then(function(j){ return { status: r.status, j: j }; }); })
           .then(function(x){
-            if (!x.j.ok) throw new Error(x.j.text || '昵称不合规，换一个试试');
+            if (!x.j.ok) { var e = new Error(x.j.text || '昵称不合规，换一个试试'); e.code = x.j.error || ''; throw e; }
+            pendingClaim = '';
             lsSet(LS_TOKEN, x.j.token);
             return x.j.token;
           });
       }
       function connect(){
-        if (connected || connecting || !nick || kicked) return;
+        if (connected || connecting || !nick || kicked || nickRejected) return;
         connecting = true; setStatus('正在连接…');
         ensureToken().then(function(tok){
           var url = CHAT_BASE.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(tok);
@@ -5508,6 +5515,14 @@
           connecting = false;
           setStatus('');
           showToast(err.message || '连接失败，稍后再试');
+          if (err.code === 'reserved' || err.code === 'claim' || err.code === 'nick') {
+            // Nickname problem: back to the nick bar instead of retry-looping.
+            nickRejected = true;
+            $id('chat-nick-input').value = nick;
+            if (err.code !== 'nick') { $id('chat-claim-input').style.display = 'block'; }
+            nickbarEl.classList.add('show'); footEl.classList.remove('show');
+            return;
+          }
           scheduleReconnect();
         });
       }
@@ -5533,7 +5548,7 @@
       function openPanel(){
         panelOpen = true; overlay.classList.add('open');
         unread = 0; paintUnread();
-        if (!nick) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); }
+        if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
         else { nickbarEl.classList.remove('show'); footEl.classList.add('show'); connect(); }
         paintSongBtn();
         setTimeout(scrollBottom, 60);
@@ -5545,10 +5560,17 @@
       $id('chat-members-btn').addEventListener('click', function(){ membersEl.classList.toggle('show'); paintMembers(); });
       document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && panelOpen) closePanel(); });
 
+      $id('chat-claim-toggle').addEventListener('click', function(){
+        var ci = $id('chat-claim-input');
+        ci.style.display = ci.style.display === 'none' ? 'block' : 'none';
+        if (ci.style.display === 'block') ci.focus();
+      });
       $id('chat-join-btn').addEventListener('click', function(){
         var v = $id('chat-nick-input').value.trim();
         if (v.length < 2) { showToast('昵称至少 2 个字'); return; }
         nick = v; lsSet(LS_NICK, nick); lsSet(LS_TOKEN, '');
+        pendingClaim = $id('chat-claim-input').value.trim();
+        nickRejected = false;
         nickbarEl.classList.remove('show'); footEl.classList.add('show');
         connect();
       });
@@ -7166,6 +7188,11 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-nickbar p{ margin:0; font-size:13.5px; color:#b9c8a6; line-height:1.6; }
 #chat-nick-input{ appearance:none; border:1px solid rgba(196,214,182,.2); background:rgba(52,64,45,.45); color:#edf2e6; border-radius:12px; padding:12px 14px; font-size:16px; outline:none; }
 #chat-nick-input:focus{ border-color:#86a878; }
+#chat-claim-toggle{ appearance:none; border:none; background:none; color:#8b9680; font-size:12.5px; padding:2px 0; text-align:left; cursor:pointer; }
+#chat-claim-input{ appearance:none; border:1px dashed rgba(201,168,106,.45); background:rgba(52,64,45,.35); color:#f0e3c0; border-radius:12px; padding:12px 14px; font-size:16px; letter-spacing:.14em; text-transform:uppercase; outline:none; }
+#chat-claim-input:focus{ border-color:#c9a86a; }
+.chat-owner-badge{ display:inline-block; vertical-align:1px; margin-left:5px; padding:0 6px; border-radius:999px; background:linear-gradient(145deg,#c9a86a,#a8874e); color:#1d241a; font-size:10.5px; font-weight:800; line-height:16px; letter-spacing:.06em; }
+.chat-meta .chat-owner-badge{ margin-left:0; }
 #chat-join-btn{ appearance:none; border:none; background:#74956a; color:#fff; border-radius:12px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; }
 #chat-foot{ display:none; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid rgba(196,214,182,.12); background:rgba(24,30,20,.92); }
 #chat-foot.show{ display:block; }

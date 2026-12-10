@@ -2800,7 +2800,6 @@
       isPlaying:false,
       lyricLines:[],
       currentLyricIndex:-1,
-      lyricOffset:0,
       searchInProgress:false,
       noMoreResults:false,
       lyricsAlt:false,
@@ -3762,130 +3761,20 @@
 
     function parseLRC(txt){
       if(!txt)return[];
-      const rawLines=String(txt).split(/\r?\n/);
-      let fileOffset=0;
+      const lines=txt.split(/\r?\n/);
+      const reg=/\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/;
       const out=[];
-      const stampRe=/\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/g;
-      function stampTime(m){
-        return (parseInt(m[1],10)||0)*60+(parseInt(m[2],10)||0)+
-          (m[3]?parseInt(m[3].padEnd(3,'0'),10):0)/1000;
-      }
-      function parseWords(body){
-        let words=null;
-        // NetEase YRC: (startMs,durationMs,flag)text
-        if(/\(\d+,\d+,\d+\)/.test(body)){
-          words=[];
-          const re=/\((\d+),(\d+),\d+\)([^(]*)/g;
-          let m;
-          while((m=re.exec(body))){
-            if(m[3])words.push({time:+m[1]/1000,end:(+m[1]+ +m[2])/1000,text:m[3]});
-          }
-          return words.length?words:null;
-        }
-        // Enhanced LRC: <mm:ss.xx>word
-        if(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/.test(body)){
-          words=[];
-          const re=/<(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?>([^<]*)/g;
-          let m;
-          while((m=re.exec(body))){
-            const t=stampTime(m);
-            if(m[4])words.push({time:t,end:null,text:m[4]});
-          }
-          words.forEach((w,i)=>{ if(w.end==null)w.end=words[i+1]?words[i+1].time:null; });
-          return words.length?words:null;
-        }
-        // QQ QRC: text(startMs,durationMs)
-        if(/[^\s(]\(\d+,\d+\)/.test(body)){
-          words=[];
-          const re=/([^(]+)\((\d+),(\d+)\)/g;
-          let m;
-          while((m=re.exec(body))){
-            if(m[1])words.push({time:+m[2]/1000,end:(+m[2]+ +m[3])/1000,text:m[1]});
-          }
-          return words.length?words:null;
-        }
-        return null;
-      }
-      for(const rawLine of rawLines){
-        const off=/\[offset:\s*([+-]?\d+(?:\.\d+)?)\s*\]/i.exec(rawLine);
-        if(off){ fileOffset=parseFloat(off[1])/1000; continue; }
-        let body=rawLine.trim();
-        let lineTime=null,lineEnd=null;
-        const bracketMs=/^\[(\d+),(\d+)\](.*)$/.exec(body);
-        if(bracketMs){
-          lineTime=+bracketMs[1]/1000;
-          lineEnd=(+bracketMs[1]+ +bracketMs[2])/1000;
-          body=bracketMs[3]||'';
-        }
-        const stamps=[];
-        let rest=body;
-        let m;
-        stampRe.lastIndex=0;
-        while((m=stampRe.exec(rest)) && m.index===0){
-          stamps.push(stampTime(m));
-          rest=rest.slice(m[0].length);
-          stampRe.lastIndex=0;
-        }
-        if(lineTime!=null && !stamps.length)stamps.push(lineTime);
-        if(!stamps.length)continue;
-        body=rest;
-        const words=parseWords(body);
-        let text=words?words.map(w=>w.text).join(''):body.replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g,'');
-        text=text.trim();
-        if(!text)continue;
-        stamps.forEach((stamp,si)=>{
-          const shift=stamp-stamps[0]-fileOffset;
-          const shiftedWords=words?words.map(w=>({
-            time:w.time+shift,
-            end:w.end==null?null:w.end+shift,
-            text:w.text
-          })):null;
-          out.push({time:stamp-fileOffset,end:lineEnd==null?null:lineEnd-fileOffset,text,words:shiftedWords});
-        });
+      for(const line of lines){
+        const m=reg.exec(line); if(!m)continue;
+        const min=parseInt(m[1],10)||0;
+        const sec=parseInt(m[2],10)||0;
+        const ms=m[3]?parseInt(m[3].padEnd(3,'0'),10):0;
+        const time=min*60+sec+ms/1000;
+        const text=line.replace(reg,'').trim();
+        if(text)out.push({time,text});
       }
       out.sort((a,b)=>a.time-b.time);
-      out.forEach((line,i)=>{
-        if(line.words&&line.words.length){
-          const last=line.words[line.words.length-1];
-          if(last.end==null)last.end=out[i+1]?out[i+1].time:last.time+2;
-        }
-      });
       return out;
-    }
-
-    function lyricCharWeight(ch){
-      if(/\s/.test(ch))return 0.35;
-      if(/[\p{P}\p{S}]/u.test(ch))return 0.45;
-      return 1;
-    }
-
-    function appendLyricText(parent,line){
-      const segments=(line.words&&line.words.length)?line.words:[{time:null,end:null,text:line.text}];
-      segments.forEach(seg=>{
-        const segChars=Array.from(seg.text||'');
-        const segWeight=segChars.reduce((sum,ch)=>sum+lyricCharWeight(ch),0)||1;
-        let elapsedWeight=0;
-        const tokens=String(seg.text||'').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|\s+|./gsu)||[];
-        tokens.forEach(token=>{
-          const tokenEl=document.createElement('span');
-          tokenEl.className='lyric-token';
-          Array.from(token).forEach(ch=>{
-            const span=document.createElement('span');
-            const weight=lyricCharWeight(ch);
-            span.className='lyric-char';
-            span.textContent=ch;
-            span.dataset.w=String(weight);
-            if(seg.time!=null&&seg.end!=null&&seg.end>seg.time){
-              const dur=seg.end-seg.time;
-              span.dataset.start=String(seg.time+dur*(elapsedWeight/segWeight));
-              span.dataset.end=String(seg.time+dur*((elapsedWeight+weight)/segWeight));
-            }
-            elapsedWeight+=weight;
-            tokenEl.appendChild(span);
-          });
-          parent.appendChild(tokenEl);
-        });
-      });
     }
 
     function renderLyrics(){
@@ -3913,128 +3802,32 @@
         const div=document.createElement('div');
         div.className='lyrics-line';
         div.dataset.index=i;
-        appendLyricText(div,ln);
+        div.textContent=ln.text;
         wrap.appendChild(div);
       });
     }
 
-    let lyricPaintCache={idx:-2,main:null,lf:null,mainChars:[],lfChars:[]};
-    function paintLyricChars(chars,progress){
-      if(!chars.length)return;
-      const total=chars.reduce((sum,el)=>sum+(parseFloat(el.dataset.w)||1),0)||1;
-      const target=Math.max(0,Math.min(1,progress))*total;
-      let acc=0;
-      chars.forEach(el=>{
-        const weight=parseFloat(el.dataset.w)||1;
-        let mode='';
-        if(acc+weight<=target+0.000001)mode='sung';
-        else if(acc<target)mode='singing';
-        if(el.dataset.paint!==mode){
-          el.dataset.paint=mode;
-          el.classList.toggle('sung',mode==='sung');
-          el.classList.toggle('singing',mode==='singing');
-        }
-        if(mode==='singing'){
-          el.style.setProperty('--char-p',String(Math.max(0,Math.min(1,(target-acc)/weight))));
-        }
-        acc+=weight;
-      });
-    }
-
-    function lyricLineProgress(idx,effTime,chars){
-      const lines=state.lyricLines;
-      const line=lines[idx];
-      if(!line)return 0;
-      if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return 1;
-      if(effTime<line.time)return 0;
-      const timed=chars.filter(el=>el.dataset.start!=null&&el.dataset.end!=null);
-      if(timed.length){
-        const total=chars.reduce((sum,el)=>sum+(parseFloat(el.dataset.w)||1),0)||1;
-        let done=0;
-        chars.forEach(el=>{
-          const weight=parseFloat(el.dataset.w)||1;
-          const start=parseFloat(el.dataset.start),end=parseFloat(el.dataset.end);
-          if(!isFinite(start)||!isFinite(end)||end<=start){
-            if(effTime>=line.time)done+=weight;
-          }else if(effTime>=end)done+=weight;
-          else if(effTime>start)done+=weight*((effTime-start)/(end-start));
-        });
-        return Math.max(0,Math.min(1,done/total));
-      }
-      const next=lines[idx+1];
-      let rawDuration=next?next.time-line.time:0;
-      if(!next&&dom.audio&&isFinite(dom.audio.duration)&&dom.audio.duration>line.time){
-        rawDuration=dom.audio.duration-line.time;
-      }
-      const weightedChars=chars.reduce((sum,el)=>sum+(parseFloat(el.dataset.w)||1),0);
-      const sweepCap=Math.max(1.6,Math.min(6,weightedChars*0.34));
-      const duration=rawDuration>0?Math.min(rawDuration,sweepCap):sweepCap;
-      return Math.max(0,Math.min(1,(effTime-line.time)/duration));
-    }
-
-    function paintLyricProgress(idx,effTime){
-      const wrap=dom.lyricsInner;
-      if(!wrap)return;
-      const main=wrap.querySelector('.lyrics-line[data-index="'+idx+'"]');
-      const lfInner=document.getElementById('lf-inner');
-      const lf=lfInner?lfInner.children[idx]:null;
-      if(lyricPaintCache.idx!==idx||lyricPaintCache.main!==main||lyricPaintCache.lf!==lf){
-        lyricPaintCache={
-          idx,main,lf,
-          mainChars:main?Array.from(main.querySelectorAll('.lyric-char')):[],
-          lfChars:lf?Array.from(lf.querySelectorAll('.lyric-char')):[]
-        };
-      }
-      const progress=lyricLineProgress(idx,effTime,lyricPaintCache.mainChars);
-      paintLyricChars(lyricPaintCache.mainChars,progress);
-      paintLyricChars(lyricPaintCache.lfChars,progress);
-    }
-
     function updateLyricsHighlight(time){
       const lines=state.lyricLines; if(!lines.length)return;
-      const effTime=(time||0)+(state.lyricOffset||0);
       let idx=state.currentLyricIndex;
-      if(idx<0||idx>=lines.length||effTime<lines[idx].time-0.05|| (idx+1<lines.length && effTime>=lines[idx+1].time-0.05)){
+      if(idx<0||idx>=lines.length||time<lines[idx].time|| (idx+1<lines.length && time>=lines[idx+1].time)){
         idx=lines.findIndex((l,i)=>{
           const nxt=lines[i+1];
-          if(!nxt)return effTime>=l.time-0.05;
-          return effTime>=l.time-0.05 && effTime<nxt.time-0.05;
+          if(!nxt)return time>=l.time-0.05;
+          return time>=l.time-0.05 && time<nxt.time-0.05;
         });
       }
+      if(idx<0||idx===state.currentLyricIndex)return;
+      state.currentLyricIndex=idx;
       const wrap=dom.lyricsInner;
-      if(idx<0){
-        if(state.currentLyricIndex!==-1){
-          state.currentLyricIndex=-1;
-          wrap.querySelectorAll('.lyrics-line.active').forEach(el=>el.classList.remove('active'));
-        }
-        return;
+      wrap.querySelectorAll('.lyrics-line.active').forEach(el=>el.classList.remove('active'));
+      const act=wrap.querySelector(`.lyrics-line[data-index="${idx}"]`);
+      if(act){
+        act.classList.add('active');
+        const box=dom.lyricsContainer;
+        box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
       }
-      const changed=idx!==state.currentLyricIndex;
-      if(changed){
-        state.currentLyricIndex=idx;
-        wrap.querySelectorAll('.lyrics-line.active').forEach(el=>el.classList.remove('active'));
-        const act=wrap.querySelector(`.lyrics-line[data-index="${idx}"]`);
-        if(act){
-          act.classList.add('active');
-          const box=dom.lyricsContainer;
-          box.scrollTo({top:act.offsetTop-box.clientHeight*0.45,behavior:'auto'});
-        }
-      }
-      paintLyricProgress(idx,effTime);
     }
-
-    function setLyricOffset(value){
-      const next=Math.max(-5,Math.min(5,Math.round((parseFloat(value)||0)*2)/2));
-      state.lyricOffset=next;
-      savePrefs();
-      if(dom.audio)updateLyricsHighlight(dom.audio.currentTime||0);
-      try{window.dispatchEvent(new CustomEvent('samoye-lyric-offset',{detail:{offset:next}}));}catch(e){}
-      return next;
-    }
-    window.__samoyeLyricOffset={
-      get:function(){return state.lyricOffset||0;},
-      set:setLyricOffset
-    };
 
     // ===================== 收藏 / 播放 =====================
 
@@ -4064,7 +3857,6 @@
           muted:state.muted,
           playMode:state.playMode,
           quality:state.quality,
-          lyricOffset:state.lyricOffset||0,
           enabledSources:state.enabledSources,
           perSourceLimit:state.perSourceLimit,
           lastTrack:state.currentTrack?serializeTrack(state.currentTrack):null,
@@ -4081,7 +3873,6 @@
         if(d.language)state.language=d.language;
         if(d.playMode)state.playMode=d.playMode;
         if(d.quality)state.quality=d.quality;
-        if(typeof d.lyricOffset==='number')state.lyricOffset=Math.max(-5,Math.min(5,Math.round(d.lyricOffset*2)/2));
         if(typeof d.muted==='boolean')state.muted=d.muted;
         if(d.enabledSources)state.enabledSources=Object.assign({},state.enabledSources,d.enabledSources);
         if(d.perSourceLimit)state.perSourceLimit=d.perSourceLimit;
@@ -5547,14 +5338,9 @@
     (function(){
       var CHAT_BASE = 'https://chat.samoye.bond';
       try { CHAT_BASE = localStorage.getItem('samoye-chat-base') || CHAT_BASE; } catch(e){}
-      var LS_UID='samoye-chat-uid', LS_NICK='samoye-chat-nick', LS_TOKEN='samoye-chat-token', LS_ADMIN='samoye-chat-admin';
+      var LS_UID='samoye-chat-uid', LS_NICK='samoye-chat-nick', LS_TOKEN='samoye-chat-token';
       function lsGet(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
       function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
-      // Admin key handoff: open page once with #chatadmin=<key>
-      try {
-        var hm = location.hash.match(/chatadmin=([A-Za-z0-9]+)/);
-        if (hm) { lsSet(LS_ADMIN, hm[1]); history.replaceState(null,'',location.pathname+location.search); }
-      } catch(e){}
       var uid = lsGet(LS_UID);
       if (!uid) { uid = 'u-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36); lsSet(LS_UID, uid); }
       var nick = lsGet(LS_NICK);
@@ -5562,13 +5348,12 @@
       var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false;
       var seenSeq = new Set();
 
-      var actions = document.querySelector('.player-actions');
-      if (!actions) return;
+      var headerControls = document.querySelector('.header-controls');
+      if (!headerControls) return;
       var pill = document.createElement('button');
-      pill.className = 'mv-pill ripple-target'; pill.id = 'chat-entry-pill'; pill.title = '聊天室';
+      pill.className = 'ripple-target'; pill.id = 'chat-entry-pill'; pill.title = '聊天室';
       pill.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg><span>聊天室</span><span class="chat-unread" id="chat-unread"></span>';
-      var statusEl = document.getElementById('player-status');
-      if (statusEl && statusEl.parentNode === actions) actions.insertBefore(pill, statusEl); else actions.appendChild(pill);
+      headerControls.appendChild(pill);
 
       var overlay = document.createElement('div');
       overlay.id = 'chat-overlay';
@@ -5579,8 +5364,6 @@
         +   '<button class="chat-head-btn" id="chat-members-btn">成员</button>'
         +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
         +   '<div id="chat-members"></div>'
-        +   '<div id="chat-admin-bar"><span style="align-self:center;font-size:12px;color:#f0ddba">站长</span>'
-        +   '<button id="chat-admin-close">关厅</button><button id="chat-admin-open">开厅</button><button id="chat-admin-clear">清屏</button></div>'
         +   '<div id="chat-list"></div>'
         +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
         +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
@@ -5590,13 +5373,11 @@
         +   '<button id="chat-send-btn">发送</button></div><div id="chat-status"></div></div>'
         + '</div>';
       document.body.appendChild(overlay);
-      var menu = document.createElement('div'); menu.id = 'chat-menu'; document.body.appendChild(menu);
 
       var $id = function(id){ return document.getElementById(id); };
       var listEl = $id('chat-list'), onlineEl = $id('chat-online'), membersEl = $id('chat-members');
       var footEl = $id('chat-foot'), nickbarEl = $id('chat-nickbar'), inputEl = $id('chat-input');
       var statusLine = $id('chat-status'), unreadEl = $id('chat-unread'), sendSongBtn = $id('chat-send-song');
-      if (lsGet(LS_ADMIN)) $id('chat-admin-bar').classList.add('show');
 
       function setStatus(s){ statusLine.textContent = s || ''; }
       function paintUnread(){ unreadEl.textContent = unread > 99 ? '99+' : String(unread); unreadEl.style.display = unread ? 'block' : 'none'; }
@@ -5631,7 +5412,6 @@
         ava.style.background = m.color || '#86a878';
         ava.textContent = (m.nick || '?').slice(0, 1);
         ava.title = m.nick || '';
-        ava.addEventListener('click', function(ev){ openAdminMenu(ev, row); });
         var body = document.createElement('div'); body.className = 'chat-body';
         var meta = document.createElement('div'); meta.className = 'chat-meta';
         var n = document.createElement('span'); n.textContent = m.nick || '';
@@ -5676,38 +5456,6 @@
         if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
       }
 
-      function openAdminMenu(ev, row){
-        if (!lsGet(LS_ADMIN)) return;
-        ev.stopPropagation();
-        var targetUid = row.dataset.uid, targetNick = row.dataset.nick, seq = row.dataset.seq;
-        menu.textContent = '';
-        function item(label, fn){
-          var b = document.createElement('button'); b.textContent = label;
-          b.addEventListener('click', function(){ menu.classList.remove('show'); fn(); });
-          menu.appendChild(b);
-        }
-        if (seq) item('删除这条消息', function(){ adminCall('delete', { seq: parseInt(seq) }); });
-        if (targetUid && targetUid !== uid) {
-          item('踢出 ' + targetNick, function(){ adminCall('kick', { uid: targetUid }); });
-          item('封禁 ' + targetNick + ' 1 天', function(){ adminCall('ban', { uid: targetUid, minutes: 1440 }); });
-        }
-        if (!menu.children.length) return;
-        menu.style.left = Math.min(ev.clientX, innerWidth - 190) + 'px';
-        menu.style.top = Math.min(ev.clientY, innerHeight - 170) + 'px';
-        menu.classList.add('show');
-      }
-      document.addEventListener('click', function(){ menu.classList.remove('show'); });
-      function adminCall(action, extra){
-        var key = lsGet(LS_ADMIN); if (!key) return;
-        fetch(CHAT_BASE + '/admin', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
-          body: JSON.stringify(Object.assign({ action: action }, extra || {})) })
-          .then(function(r){ return r.json(); })
-          .then(function(j){ showToast(j.ok ? '操作成功' : '操作失败'); if (action === 'open') { closedHall = false; connect(); } })
-          .catch(function(){ showToast('操作失败，网络问题'); });
-      }
-      $id('chat-admin-close').addEventListener('click', function(){ adminCall('close'); });
-      $id('chat-admin-open').addEventListener('click', function(){ adminCall('open'); });
-      $id('chat-admin-clear').addEventListener('click', function(){ adminCall('clear'); });
 
       function ensureToken(){
         var tok = lsGet(LS_TOKEN);
@@ -5790,7 +5538,7 @@
         paintSongBtn();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); menu.classList.remove('show'); }
+      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);
@@ -7355,7 +7103,27 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 
 <style id="chat-ui">
 /* Samoye chatroom UI — matcha-gray, mobile-first sheet / desktop drawer */
-#chat-entry-pill{ position:relative; }
+#chat-entry-pill{ position:relative; display:inline-flex; align-items:center; gap:6px; flex:none;
+  padding:8px 14px; min-height:38px; border-radius:999px; cursor:pointer; appearance:none;
+  font:inherit; font-size:13px; font-weight:700; letter-spacing:.04em; color:#eef4e2; white-space:nowrap;
+  background:linear-gradient(145deg, rgba(134,168,120,.34), rgba(134,168,120,.14));
+  border:1px solid rgba(196,214,182,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px rgba(0,0,0,.28);
+  transition:transform .12s ease, opacity .12s ease; -webkit-tap-highlight-color:transparent; }
+#chat-entry-pill:active{ transform:scale(.94); opacity:.8; }
+#chat-entry-pill svg{ width:15px; height:15px; display:block; flex:none; }
+@media (max-width:860px){
+  header{ gap:10px; flex-wrap:nowrap; flex-direction:row; align-items:center; justify-content:space-between; }
+  .logo-area{ min-width:0; flex:0 1 auto; }
+  .pikachu-box{ width:60px; height:60px; flex:none; }
+  .title-text{ min-width:0; }
+  .title-text h1{ font-size:15.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .title-text p{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .header-controls{ gap:8px; flex:none; width:auto; justify-content:flex-end; }
+  .lang-btn{ padding:3px 8px; }
+  #shortcut-toggle-btn{ display:none; }
+  #chat-entry-pill{ padding:7px 10px; font-size:12.5px; min-height:36px; }
+}
 #chat-entry-pill .chat-unread{ position:absolute; top:-5px; right:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#c4553b; color:#fff; font-size:10.5px; font-weight:800; line-height:17px; text-align:center; display:none; }
 #chat-overlay{ position:fixed; inset:0; z-index:1300; display:none; }
 #chat-overlay.open{ display:block; }
@@ -7375,9 +7143,6 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-members.show{ display:block; }
 #chat-members .m-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 10px; vertical-align:1px; }
 #chat-members .m-dot:first-child{ margin-left:0; }
-#chat-admin-bar{ display:none; gap:8px; padding:8px 14px; border-bottom:1px solid rgba(196,214,182,.10); background:rgba(60,44,30,.35); }
-#chat-admin-bar.show{ display:flex; }
-#chat-admin-bar button{ appearance:none; border:1px solid rgba(220,180,120,.35); background:rgba(90,64,36,.4); color:#f0ddba; border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer; }
 #chat-list{ flex:1; overflow-y:auto; padding:14px 14px 8px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
 .chat-sys{ text-align:center; font-size:12px; color:#8b9680; margin:10px 0; }
 .chat-msg{ display:flex; gap:9px; margin:0 0 14px; align-items:flex-start; }
@@ -7413,146 +7178,10 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-send-btn{ appearance:none; flex:none; border:none; background:#74956a; color:#fff; border-radius:14px; padding:0 18px; height:44px; font-size:14.5px; font-weight:700; cursor:pointer; }
 #chat-send-btn:active{ transform:scale(.96); }
 #chat-status{ font-size:12px; color:#93a483; text-align:center; padding:6px 12px 0; min-height:16px; }
-#chat-menu{ position:fixed; z-index:1400; display:none; background:rgba(38,47,34,.98); border:1px solid rgba(196,214,182,.2); border-radius:12px; padding:6px; box-shadow:0 14px 40px rgba(0,0,0,.55); }
-#chat-menu.show{ display:block; }
-#chat-menu button{ display:block; width:100%; appearance:none; border:none; background:transparent; color:#e6edda; text-align:left; padding:9px 14px; font-size:13.5px; border-radius:8px; cursor:pointer; }
-#chat-menu button:active{ background:rgba(134,168,120,.25); }
 .chat-row-btn{ width:32px !important; height:32px !important; flex:none; }
 .chat-row-btn svg{ width:15px; height:15px; }
 @media (prefers-reduced-motion:reduce){ #chat-panel{ transition:none; } }
 
 </style>
-<style id="lyric-karaoke-css">
-/* Karaoke lyric fill + timing offset (canary gray layer). */
-.lyrics-line.active{ color:#71806a !important; -webkit-text-fill-color:currentColor !important; }
-.lf-line.active{ color:#7d8b74 !important; -webkit-text-fill-color:currentColor !important; }
-.lyric-token{ white-space:nowrap; }
-.lyric-char{ color:inherit; transition:color .12s linear; }
-.lyrics-line.active .lyric-char.sung{ color:#e7f2d7; text-shadow:0 0 12px rgba(201,222,182,.28); }
-.lf-line.active .lyric-char.sung{ color:#ffffff; text-shadow:0 0 18px rgba(201,222,182,.30); }
-.lyrics-line.active .lyric-char.singing,
-.lf-line.active .lyric-char.singing{
-  background:linear-gradient(90deg,#f4f8ec calc(var(--char-p,0)*100%),#71806a 0);
-  -webkit-background-clip:text; background-clip:text;
-  color:transparent; -webkit-text-fill-color:transparent;
-}
-.lf-line.active .lyric-char.singing{
-  background:linear-gradient(90deg,#ffffff calc(var(--char-p,0)*100%),#7d8b74 0);
-  -webkit-background-clip:text; background-clip:text;
-}
-.lyric-offset-bar{
-  display:flex; align-items:center; justify-content:space-between; gap:10px;
-  margin-top:8px; min-height:52px; padding:4px 6px 4px 12px;
-  border:1px solid rgba(196,214,182,.12); border-radius:999px;
-  background:rgba(31,38,28,.62); color:#dfe9d2;
-}
-.lyric-offset-label{ font-size:12.5px; font-weight:600; letter-spacing:.04em; color:#b9c7aa; white-space:nowrap; }
-.lyric-offset-hint{ font-size:11px; color:#8b9680; white-space:nowrap; }
-.lyric-offset-stepper{
-  display:flex; align-items:center; gap:8px; flex:none;
-  padding:3px; border-radius:999px; background:rgba(52,64,45,.48);
-  border:1px solid rgba(196,214,182,.10);
-}
-.lyric-offset-btn,.lyric-offset-value{
-  height:44px; border:0; border-radius:999px; cursor:pointer;
-  font:inherit; touch-action:manipulation; -webkit-tap-highlight-color:transparent;
-}
-.lyric-offset-btn{
-  width:44px; flex:none; display:grid; place-items:center;
-  background:rgba(221,232,205,.12); color:#eef4e2; font-size:22px; line-height:1;
-}
-.lyric-offset-btn:active{ transform:scale(.96); background:rgba(221,232,205,.22); }
-.lyric-offset-btn:disabled{ opacity:.32; cursor:default; transform:none; }
-.lyric-offset-value{
-  min-width:68px; padding:0 10px; background:transparent; color:#f4f8ec;
-  font-size:14px; font-weight:700; font-variant-numeric:tabular-nums;
-}
-.lyric-offset-value:active{ background:rgba(221,232,205,.12); }
-.lyric-offset-float{
-  position:absolute; left:50%; bottom:calc(74px + env(safe-area-inset-bottom,0px));
-  transform:translateX(-50%); z-index:6;
-  display:flex; align-items:center; gap:8px; padding:5px;
-  border-radius:999px; border:1px solid rgba(196,214,182,.18);
-  background:rgba(31,38,28,.88); box-shadow:0 14px 36px rgba(0,0,0,.42);
-  backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
-}
-.lyric-offset-float .lyric-offset-label{ padding-left:10px; }
-@media (max-width:430px){
-  .lyric-offset-bar{ padding-left:10px; gap:6px; }
-  .lyric-offset-hint{ display:none; }
-  .lyric-offset-value{ min-width:62px; }
-}
-@media (prefers-reduced-motion: reduce){
-  .lyric-char{ transition:none !important; }
-}
-</style>
-<script id="lyric-karaoke-ui">
-(function(){
-  var api=window.__samoyeLyricOffset;
-  var cont=document.getElementById('lyrics-container');
-  var full=document.getElementById('lyrics-full');
-  if(!api||!cont||!full)return;
-  var controls=[];
-  function isEn(){ return (window.__samoyeLang||localStorage.getItem('pikachu-music-lang')||'zh')==='en'; }
-  function fmt(v){ return (v>0?'+':'')+v.toFixed(1)+'s'; }
-  function makeControl(className,showLabel,showHint){
-    var root=document.createElement('div');
-    root.className=className;
-    root.setAttribute('role','group');
-    var label=document.createElement('span');
-    label.className='lyric-offset-label';
-    if(showLabel)root.appendChild(label);
-    var stepper=document.createElement('div');
-    stepper.className='lyric-offset-stepper';
-    var minus=document.createElement('button');
-    minus.type='button'; minus.className='lyric-offset-btn'; minus.textContent='−';
-    var value=document.createElement('button');
-    value.type='button'; value.className='lyric-offset-value';
-    var plus=document.createElement('button');
-    plus.type='button'; plus.className='lyric-offset-btn'; plus.textContent='+';
-    stepper.appendChild(minus); stepper.appendChild(value); stepper.appendChild(plus);
-    root.appendChild(stepper);
-    var hint=null;
-    if(showHint){
-      hint=document.createElement('span');
-      hint.className='lyric-offset-hint';
-      root.appendChild(hint);
-    }
-    function stop(e){ e.stopPropagation(); }
-    ['pointerdown','pointerup','touchstart','touchmove','touchend','click'].forEach(function(type){
-      root.addEventListener(type,stop,{passive:true});
-    });
-    minus.addEventListener('click',function(){ api.set(api.get()-0.5); });
-    plus.addEventListener('click',function(){ api.set(api.get()+0.5); });
-    value.addEventListener('click',function(){ api.set(0); });
-    var ctl={root:root,label:label,hint:hint,minus:minus,value:value,plus:plus};
-    controls.push(ctl);
-    return ctl;
-  }
-  function sync(){
-    var offset=api.get();
-    var en=isEn();
-    controls.forEach(function(ctl){
-      ctl.root.setAttribute('aria-label',en?'Lyric timing offset':'歌词偏移微调');
-      ctl.label.textContent=en?'Lyric offset':'歌词偏移';
-      if(ctl.hint)ctl.hint.textContent=en?'+ earlier · − later':'+ 提前 · − 延后';
-      ctl.minus.setAttribute('aria-label',en?'Delay lyrics by 0.5 seconds':'歌词延后 0.5 秒');
-      ctl.plus.setAttribute('aria-label',en?'Advance lyrics by 0.5 seconds':'歌词提前 0.5 秒');
-      ctl.value.textContent=fmt(offset);
-      ctl.value.title=en?'Reset lyric offset':'点击重置歌词偏移';
-      ctl.value.setAttribute('aria-label',(en?'Current lyric offset ':'当前歌词偏移 ')+fmt(offset)+(en?', tap to reset':'，点击重置'));
-      ctl.minus.disabled=offset<=-5;
-      ctl.plus.disabled=offset>=5;
-    });
-  }
-  var main=makeControl('lyric-offset-bar',true,true);
-  cont.parentNode.insertBefore(main.root,cont);
-  var floating=makeControl('lyric-offset-float',true,false);
-  full.appendChild(floating.root);
-  window.addEventListener('samoye-lyric-offset',sync);
-  window.addEventListener('samoye-lang-change',sync);
-  sync();
-})();
-</script>
 </body>
 </html>

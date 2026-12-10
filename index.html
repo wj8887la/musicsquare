@@ -5330,6 +5330,372 @@
       }
     }
 
+    /*chat-module-start*/
+    /* ===== Samoye chatroom P0+P1 (2026-12-10, canary) =====
+       Single hall, guest identity, text + song cards. Backend: samoye-chat
+       Worker + Hall DO. CHAT_BASE is the only hostname knob — move it to an
+       isolated domain before public launch. No sync playback by design. */
+    (function(){
+      var CHAT_BASE = 'https://chat.samoye.bond';
+      try { CHAT_BASE = localStorage.getItem('samoye-chat-base') || CHAT_BASE; } catch(e){}
+      var LS_UID='samoye-chat-uid', LS_NICK='samoye-chat-nick', LS_TOKEN='samoye-chat-token';
+      function lsGet(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
+      function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+      var uid = lsGet(LS_UID);
+      if (!uid) { uid = 'u-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36); lsSet(LS_UID, uid); }
+      var nick = lsGet(LS_NICK);
+      var ws = null, connected = false, connecting = false, reconnectDelay = 1000, reconnectTimer = null;
+      var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false;
+      var pendingClaim = '', nickRejected = false;
+      var seenSeq = new Set();
+
+      var headerControls = document.querySelector('.header-controls');
+      if (!headerControls) return;
+      var pill = document.createElement('button');
+      pill.className = 'ripple-target'; pill.id = 'chat-entry-pill'; pill.title = '聊天室';
+      pill.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg><span>聊天室</span><span class="chat-unread" id="chat-unread"></span><span class="chat-ann-dot" id="chat-ann-dot"></span>';
+      headerControls.appendChild(pill);
+
+      var overlay = document.createElement('div');
+      overlay.id = 'chat-overlay';
+      overlay.innerHTML =
+        '<div id="chat-backdrop"></div>'
+        + '<div id="chat-panel" role="dialog" aria-label="萨摩耶聊天室">'
+        +   '<div id="chat-head"><div><div class="chat-title">萨摩耶聊天室</div><div id="chat-online">未连接</div></div><div class="spacer"></div>'
+        +   '<button class="chat-head-btn" id="chat-members-btn">成员</button>'
+        +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
+        +   '<div id="chat-members"></div>'
+        +   '<div id="chat-announce"></div>'
+        +   '<div id="chat-list"></div>'
+        +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
+        +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
+        +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
+        +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
+        +   '<button id="chat-join-btn">进入聊天室</button></div>'
+        +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button></div>'
+        +   '<div id="chat-input-row"><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
+        +   '<button id="chat-send-btn">发送</button></div><div id="chat-status"></div></div>'
+        + '</div>';
+      document.body.appendChild(overlay);
+
+      var $id = function(id){ return document.getElementById(id); };
+      var listEl = $id('chat-list'), onlineEl = $id('chat-online'), membersEl = $id('chat-members');
+      var footEl = $id('chat-foot'), nickbarEl = $id('chat-nickbar'), inputEl = $id('chat-input');
+      var statusLine = $id('chat-status'), unreadEl = $id('chat-unread'), sendSongBtn = $id('chat-send-song');
+
+      function setStatus(s){ statusLine.textContent = s || ''; }
+      function paintUnread(){ unreadEl.textContent = unread > 99 ? '99+' : String(unread); unreadEl.style.display = unread ? 'block' : 'none'; }
+      function paintOnline(){ onlineEl.textContent = connected ? ('在线 ' + members.length + ' 人') : (closedHall ? '聊天室已关闭' : '未连接'); }
+      function paintMembers(){
+        membersEl.textContent = '';
+        if (!members.length) { membersEl.textContent = '暂无成员'; return; }
+        members.forEach(function(m){
+          var dot = document.createElement('span'); dot.className = 'm-dot'; dot.style.background = m.color || '#86a878';
+          membersEl.appendChild(dot);
+          membersEl.appendChild(document.createTextNode(m.nick + (m.uid === uid ? '（我）' : '')));
+          if (m.owner) { var b = document.createElement('span'); b.className = 'chat-owner-badge'; b.textContent = '站长'; membersEl.appendChild(b); }
+        });
+      }
+      function nearBottom(){ return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 140; }
+      function scrollBottom(){ listEl.scrollTop = listEl.scrollHeight; }
+      function sysLine(text){
+        var d = document.createElement('div'); d.className = 'chat-sys'; d.textContent = text;
+        listEl.appendChild(d); trimList(); if (panelOpen) scrollBottom();
+      }
+      function trimList(){ while (listEl.children.length > 220) listEl.removeChild(listEl.firstChild); }
+      function fmtTime(ts){ var d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
+
+      function renderMsg(m){
+        if (m.seq && seenSeq.has(m.seq)) return;
+        if (m.seq) seenSeq.add(m.seq);
+        var stick = nearBottom();
+        var row = document.createElement('div');
+        row.className = 'chat-msg' + (m.uid === uid ? ' mine' : '');
+        if (m.seq) row.dataset.seq = m.seq;
+        row.dataset.uid = m.uid || ''; row.dataset.nick = m.nick || '';
+        var ava = document.createElement('div'); ava.className = 'chat-ava';
+        ava.style.background = m.color || '#86a878';
+        ava.textContent = (m.nick || '?').slice(0, 1);
+        ava.title = m.nick || '';
+        var body = document.createElement('div'); body.className = 'chat-body';
+        var meta = document.createElement('div'); meta.className = 'chat-meta';
+        var n = document.createElement('span'); n.textContent = m.nick || '';
+        var t = document.createElement('span'); t.textContent = fmtTime(m.ts || Date.now());
+        meta.appendChild(n);
+        if (m.owner) { var ob = document.createElement('span'); ob.className = 'chat-owner-badge'; ob.textContent = '站长'; meta.appendChild(ob); }
+        meta.appendChild(t); body.appendChild(meta);
+        if (m.kind === 'card' && m.track) {
+          var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
+          var cover = m.track.cover || '';
+          if (/^https:\/\//i.test(cover)) {
+            var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+            img.src = cover;
+            img.onerror = function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); };
+            card.appendChild(img);
+          } else {
+            var disc = document.createElement('div'); disc.className = 'cc-disc'; card.appendChild(disc);
+          }
+          var main = document.createElement('div'); main.className = 'cc-main';
+          var ct = document.createElement('div'); ct.className = 'cc-title'; ct.textContent = m.track.title || '';
+          var ca = document.createElement('div'); ca.className = 'cc-artist';
+          var srcName = { netease:'网易云', qq:'QQ音乐', kuwo:'酷我', joox:'JOOX' }[m.track.source] || '';
+          ca.textContent = (m.track.artist || '') + (srcName ? ' · ' + srcName : '');
+          main.appendChild(ct); main.appendChild(ca); card.appendChild(main);
+          var play = document.createElement('div'); play.className = 'cc-play';
+          play.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+          card.appendChild(play);
+          card.addEventListener('click', function(){
+            var track = deserializeTrack(m.track);
+            if (!track) { showToast('这首歌信息不完整'); return; }
+            if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+            playTrack(track);
+            showToast('正在播放：' + (track.title || ''));
+          });
+          body.appendChild(card);
+        } else {
+          var bubble = document.createElement('div'); bubble.className = 'chat-bubble';
+          bubble.textContent = m.text || '';
+          body.appendChild(bubble);
+        }
+        row.appendChild(ava); row.appendChild(body);
+        listEl.appendChild(row); trimList();
+        if (panelOpen && stick) scrollBottom();
+        if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
+      }
+
+
+      // ---- Announcement board （公告栏）: official notices pinned atop the panel.
+      // Latest unseen announcement auto-expands and lights a gold dot on the
+      // entry pill; seen state persists per device.
+      var announcements = [], announceExpanded = false;
+      var announceEl = $id('chat-announce'), annDotEl = $id('chat-ann-dot');
+      function latestAnnId(){ return announcements.length ? announcements[0].id : 0; }
+      function annSeenId(){ return parseInt(lsGet('samoye-chat-ann-seen') || '0') || 0; }
+      function markAnnSeen(){ lsSet('samoye-chat-ann-seen', String(latestAnnId())); paintAnnDot(); }
+      function paintAnnDot(){ annDotEl.style.display = (latestAnnId() > annSeenId() && !panelOpen) ? 'block' : 'none'; }
+      function fmtDate(ts){ var d = new Date(ts); return (d.getMonth()+1) + '月' + d.getDate() + '日 ' + fmtTime(ts); }
+      function paintAnnounce(){
+        announceEl.textContent = '';
+        if (!announcements.length) { announceEl.classList.remove('show'); paintAnnDot(); return; }
+        announceEl.classList.add('show');
+        var latest = announcements[0];
+        var head = document.createElement('button');
+        head.className = 'ann-head'; head.type = 'button';
+        var badge = document.createElement('span'); badge.className = 'ann-badge'; badge.textContent = '官方公告';
+        var ttl = document.createElement('span'); ttl.className = 'ann-title'; ttl.textContent = latest.title;
+        var chev = document.createElement('span'); chev.className = 'ann-chev'; chev.textContent = announceExpanded ? '收起' : '展开';
+        head.appendChild(badge); head.appendChild(ttl); head.appendChild(chev);
+        head.addEventListener('click', function(){
+          announceExpanded = !announceExpanded;
+          if (announceExpanded) markAnnSeen();
+          paintAnnounce();
+        });
+        announceEl.appendChild(head);
+        if (announceExpanded) {
+          var box = document.createElement('div'); box.className = 'ann-box';
+          announcements.forEach(function(a, i){
+            var item = document.createElement('div'); item.className = 'ann-item' + (i === 0 ? ' latest' : '');
+            var h = document.createElement('div'); h.className = 'ann-item-head';
+            var t = document.createElement('span'); t.className = 'ann-item-title'; t.textContent = a.title;
+            var d = document.createElement('span'); d.className = 'ann-item-date'; d.textContent = fmtDate(a.ts);
+            h.appendChild(t); h.appendChild(d);
+            var b = document.createElement('div'); b.className = 'ann-item-body'; b.textContent = a.body;
+            item.appendChild(h); item.appendChild(b); box.appendChild(item);
+          });
+          announceEl.appendChild(box);
+        }
+        paintAnnDot();
+      }
+      function setAnnouncements(list, isNew){
+        announcements = Array.isArray(list) ? list : [];
+        if (isNew) {
+          announceExpanded = true;
+          if (panelOpen) markAnnSeen();
+        } else if (latestAnnId() > annSeenId()) {
+          announceExpanded = true;
+        }
+        paintAnnounce();
+      }
+
+      function ensureToken(){
+        var tok = lsGet(LS_TOKEN);
+        if (tok) {
+          var parts = tok.split('.');
+          if (parts.length === 4 && parseInt(parts[2]) > Date.now() + 86400000 && decodeURIComponent(parts[1]) === nick) return Promise.resolve(tok);
+        }
+        return fetch(CHAT_BASE + '/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uid: uid, nick: nick, claimCode: pendingClaim || undefined }) })
+          .then(function(r){ return r.json().then(function(j){ return { status: r.status, j: j }; }); })
+          .then(function(x){
+            if (!x.j.ok) { var e = new Error(x.j.text || '昵称不合规，换一个试试'); e.code = x.j.error || ''; throw e; }
+            pendingClaim = '';
+            lsSet(LS_TOKEN, x.j.token);
+            return x.j.token;
+          });
+      }
+      function connect(){
+        if (connected || connecting || !nick || kicked || nickRejected) return;
+        connecting = true; setStatus('正在连接…');
+        ensureToken().then(function(tok){
+          var url = CHAT_BASE.replace(/^http/, 'ws') + '/ws?token=' + encodeURIComponent(tok);
+          ws = new WebSocket(url);
+          ws.onopen = function(){ connecting = false; connected = true; reconnectDelay = 1000; setStatus(''); paintOnline(); try { ws.send(JSON.stringify({ t: 'hello' })); } catch(e){} };
+          ws.onmessage = function(ev){
+            if (ev.data === 'pong') return;
+            var m; try { m = JSON.parse(ev.data); } catch(e){ return; }
+            if (m.t === 'welcome') {
+              myNick = m.nick; members = m.members || [];
+              listEl.textContent = ''; seenSeq = new Set();
+              (m.history || []).forEach(renderMsg);
+              sysLine('欢迎来到萨摩耶聊天室，文明聊天，点歌请发卡片');
+              paintOnline(); paintMembers(); scrollBottom();
+              setAnnouncements(m.announcements || [], false);
+              if (panelOpen && announceExpanded) markAnnSeen();
+            } else if (m.t === 'announce') { setAnnouncements(m.announcements || [], true); if (panelOpen) sysLine('📢 官方发布了新公告'); }
+            else if (m.t === 'announce_delete') { setAnnouncements(m.announcements || [], false); }
+            else if (m.t === 'msg') { renderMsg(m); }
+            else if (m.t === 'presence') { members = m.members || []; paintOnline(); paintMembers(); }
+            else if (m.t === 'reject') { showToast(m.text || '发送失败'); }
+            else if (m.t === 'delete') { var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove(); }
+            else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); sysLine('站长已清屏'); }
+            else if (m.t === 'closed') { closedHall = true; sysLine('聊天室已关闭'); paintOnline(); }
+            else if (m.t === 'kicked') { kicked = true; sysLine(m.text || '你已被移出聊天室'); showToast(m.text || '你已被移出聊天室'); }
+          };
+          ws.onclose = function(ev){
+            connected = false; connecting = false; paintOnline();
+            if (ev.code === 4001) { closedHall = true; paintOnline(); return; }
+            if (ev.code === 4002 || ev.code === 4003) { kicked = true; return; }
+            if (ev.code === 1006) { lsSet(LS_TOKEN, ''); }
+            scheduleReconnect();
+          };
+          ws.onerror = function(){ try { ws.close(); } catch(e){} };
+        }).catch(function(err){
+          connecting = false;
+          setStatus('');
+          showToast(err.message || '连接失败，稍后再试');
+          if (err.code === 'reserved' || err.code === 'claim' || err.code === 'nick') {
+            // Nickname problem: back to the nick bar instead of retry-looping.
+            nickRejected = true;
+            $id('chat-nick-input').value = nick;
+            if (err.code !== 'nick') { $id('chat-claim-input').style.display = 'block'; }
+            nickbarEl.classList.add('show'); footEl.classList.remove('show');
+            return;
+          }
+          scheduleReconnect();
+        });
+      }
+      function scheduleReconnect(){
+        if (reconnectTimer || kicked || closedHall) return;
+        reconnectTimer = setTimeout(function(){
+          reconnectTimer = null;
+          reconnectDelay = Math.min(reconnectDelay * 2, 15000);
+          if (panelOpen || nick) connect();
+        }, reconnectDelay);
+      }
+      setInterval(function(){ if (ws && connected) { try { ws.send('ping'); } catch(e){} } }, 25000);
+      document.addEventListener('visibilitychange', function(){ if (!document.hidden && nick && !connected) connect(); });
+      window.addEventListener('online', function(){ if (nick && !connected) connect(); });
+
+      function paintSongBtn(){
+        var cur = state.currentTrack;
+        sendSongBtn.disabled = !cur;
+        sendSongBtn.textContent = cur ? ('🎵 发《' + (cur.title || '') + '》到聊天室') : '🎵 先播放一首歌，再发到聊天室';
+      }
+      setInterval(paintSongBtn, 1500); paintSongBtn();
+
+      function openPanel(){
+        panelOpen = true; overlay.classList.add('open');
+        unread = 0; paintUnread();
+        if (announceExpanded) markAnnSeen(); else paintAnnDot();
+        if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
+        else { nickbarEl.classList.remove('show'); footEl.classList.add('show'); connect(); }
+        paintSongBtn();
+        setTimeout(scrollBottom, 60);
+      }
+      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); }
+      pill.addEventListener('click', openPanel);
+      $id('chat-close-btn').addEventListener('click', closePanel);
+      $id('chat-backdrop').addEventListener('click', closePanel);
+      $id('chat-members-btn').addEventListener('click', function(){ membersEl.classList.toggle('show'); paintMembers(); });
+      document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && panelOpen) closePanel(); });
+
+      $id('chat-claim-toggle').addEventListener('click', function(){
+        var ci = $id('chat-claim-input');
+        ci.style.display = ci.style.display === 'none' ? 'block' : 'none';
+        if (ci.style.display === 'block') ci.focus();
+      });
+      $id('chat-join-btn').addEventListener('click', function(){
+        var v = $id('chat-nick-input').value.trim();
+        if (v.length < 2) { showToast('昵称至少 2 个字'); return; }
+        nick = v; lsSet(LS_NICK, nick); lsSet(LS_TOKEN, '');
+        pendingClaim = $id('chat-claim-input').value.trim();
+        nickRejected = false;
+        nickbarEl.classList.remove('show'); footEl.classList.add('show');
+        connect();
+      });
+      $id('chat-nick-input').addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.isComposing) $id('chat-join-btn').click(); });
+
+      function sendText(){
+        var text = inputEl.value.trim();
+        if (!text) return;
+        if (!connected) { showToast('还没连上聊天室'); connect(); return; }
+        ws.send(JSON.stringify({ t: 'msg', text: text.slice(0, 200) }));
+        inputEl.value = ''; inputEl.style.height = 'auto';
+      }
+      $id('chat-send-btn').addEventListener('click', sendText);
+      inputEl.addEventListener('keydown', function(e){
+        if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (!e.repeat) sendText();
+      });
+      inputEl.addEventListener('input', function(){
+        inputEl.style.height = 'auto';
+        inputEl.style.height = Math.min(inputEl.scrollHeight, 96) + 'px';
+      });
+      function sendCard(track){
+        if (!track) { showToast('先选一首歌'); return; }
+        if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
+        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
+        var slim = serializeTrack(track);
+        if (!slim) { showToast('这首歌信息不完整'); return; }
+        ws.send(JSON.stringify({ t: 'card', track: slim }));
+        if (!panelOpen) openPanel();
+      }
+      sendSongBtn.addEventListener('click', function(){ sendCard(state.currentTrack); });
+
+      // Per-row "发到聊天室" button on playlist/search rows
+      var CHAT_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>';
+      function decorateRows(){
+        document.querySelectorAll('.track-item .track-actions').forEach(function(act){
+          if (act.querySelector('.chat-row-btn')) return;
+          var playBtn = act.querySelector('.row-play-btn');
+          if (!playBtn || !playBtn.dataset.uid) return;
+          var b = document.createElement('button');
+          b.className = 'btn btn-secondary btn-icon ripple-target chat-row-btn';
+          b.title = '发到聊天室'; b.innerHTML = CHAT_ICON;
+          b.addEventListener('click', function(ev){
+            ev.stopPropagation();
+            var track = (state.trackMap && state.trackMap.get) ? state.trackMap.get(playBtn.dataset.uid) : null;
+            if (!track) { showToast('这首歌信息不完整'); return; }
+            sendCard(track);
+          });
+          act.appendChild(b);
+        });
+      }
+      var decorateTimer = null;
+      new MutationObserver(function(){
+        if (decorateTimer) return;
+        decorateTimer = setTimeout(function(){ decorateTimer = null; decorateRows(); }, 250);
+      }).observe(document.body, { childList: true, subtree: true });
+      decorateRows();
+
+      // Returning guests connect in background so unread badge works
+      if (nick) setTimeout(connect, 2500);
+      window.__samoyeChat = { open: openPanel, close: closePanel, sendCard: sendCard, announcements: function(){ return announcements; } };
+    })();
+
+    /*chat-module-end*/
     document.addEventListener('DOMContentLoaded',init);
   })();
   </script>
@@ -6409,7 +6775,7 @@
         Array.prototype.forEach.call(ls,function(el){
           var d=document.createElement('div');
           d.className='lf-line'+(el.classList.contains('active')?' active':'');
-          d.textContent=el.textContent;
+          d.innerHTML=el.innerHTML;
           lfInner.appendChild(d);
         });
       }
@@ -6478,7 +6844,7 @@
       });
       lfScroll.addEventListener('wheel',function(){ lastUserScroll=Date.now(); },{passive:true});
       lfScroll.addEventListener('touchmove',function(){ lastUserScroll=Date.now(); },{passive:true});
-      var mo=new MutationObserver(function(){ if(open) syncActive(true); });
+      var mo=new MutationObserver(function(records){ if(!open)return; var relevant=records.some(function(r){ return r.type==='childList'||(r.target.classList&&r.target.classList.contains('lyrics-line')); }); if(relevant)syncActive(true); });
       mo.observe(inner,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
     })();
 
@@ -6814,6 +7180,111 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   #cover-img.is-spinning{ animation:none !important; }
   .search-mini-item,.track-item{ animation:none !important; }
 }
+</style>
+
+<style id="chat-ui">
+/* Samoye chatroom UI — matcha-gray, mobile-first sheet / desktop drawer */
+#chat-entry-pill{ position:relative; display:inline-flex; align-items:center; gap:6px; flex:none;
+  padding:8px 14px; min-height:38px; border-radius:999px; cursor:pointer; appearance:none;
+  font:inherit; font-size:13px; font-weight:700; letter-spacing:.04em; color:#eef4e2; white-space:nowrap;
+  background:linear-gradient(145deg, rgba(134,168,120,.34), rgba(134,168,120,.14));
+  border:1px solid rgba(196,214,182,.38);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 6px 16px rgba(0,0,0,.28);
+  transition:transform .12s ease, opacity .12s ease; -webkit-tap-highlight-color:transparent; }
+#chat-entry-pill:active{ transform:scale(.94); opacity:.8; }
+#chat-entry-pill svg{ width:15px; height:15px; display:block; flex:none; }
+@media (max-width:860px){
+  header{ gap:10px; flex-wrap:nowrap; flex-direction:row; align-items:center; justify-content:space-between; }
+  .logo-area{ min-width:0; flex:0 1 auto; }
+  .pikachu-box{ width:60px; height:60px; flex:none; }
+  .title-text{ min-width:0; }
+  .title-text h1{ font-size:15.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .title-text p{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .header-controls{ gap:8px; flex:none; width:auto; justify-content:flex-end; }
+  .lang-btn{ padding:3px 8px; }
+  #shortcut-toggle-btn{ display:none; }
+  #chat-entry-pill{ padding:7px 10px; font-size:12.5px; min-height:36px; }
+}
+#chat-entry-pill .chat-unread{ position:absolute; top:-5px; right:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#c4553b; color:#fff; font-size:10.5px; font-weight:800; line-height:17px; text-align:center; display:none; }
+#chat-overlay{ position:fixed; inset:0; z-index:1300; display:none; }
+#chat-overlay.open{ display:block; }
+#chat-backdrop{ position:absolute; inset:0; background:rgba(5,8,5,.55); }
+#chat-panel{ position:absolute; top:0; right:0; bottom:0; width:min(420px,100vw); display:flex; flex-direction:column;
+  background:linear-gradient(180deg,#1a2016,#12160f); color:#edf2e6; border-left:1px solid rgba(196,214,182,.14);
+  box-shadow:-18px 0 50px rgba(0,0,0,.5); transform:translateX(102%); transition:transform .28s cubic-bezier(.32,.72,.24,1); }
+#chat-overlay.open #chat-panel{ transform:none; }
+@media (max-width:640px){ #chat-panel{ width:100vw; border-left:none; } }
+#chat-head{ display:flex; align-items:center; gap:10px; padding:calc(12px + env(safe-area-inset-top)) 14px 12px; border-bottom:1px solid rgba(196,214,182,.12); background:rgba(31,38,28,.9); }
+#chat-head .chat-title{ font-size:16px; font-weight:700; letter-spacing:.02em; }
+#chat-online{ font-size:12px; color:#a9b89a; }
+#chat-head .spacer{ flex:1; }
+.chat-head-btn{ appearance:none; border:1px solid rgba(196,214,182,.18); background:rgba(52,64,45,.45); color:#e6edda; border-radius:999px; padding:6px 12px; font-size:12.5px; cursor:pointer; }
+.chat-head-btn:active{ transform:scale(.97); }
+#chat-members{ display:none; padding:10px 14px; border-bottom:1px solid rgba(196,214,182,.10); background:rgba(24,30,20,.7); font-size:12.5px; color:#c4d2b2; line-height:1.9; max-height:128px; overflow-y:auto; }
+#chat-members.show{ display:block; }
+#chat-members .m-dot{ display:inline-block; width:8px; height:8px; border-radius:50%; margin:0 5px 0 10px; vertical-align:1px; }
+#chat-members .m-dot:first-child{ margin-left:0; }
+#chat-list{ flex:1; overflow-y:auto; padding:14px 14px 8px; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+.chat-sys{ text-align:center; font-size:12px; color:#8b9680; margin:10px 0; }
+.chat-msg{ display:flex; gap:9px; margin:0 0 14px; align-items:flex-start; }
+.chat-msg.mine{ flex-direction:row-reverse; }
+.chat-ava{ flex:none; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; font-weight:700; color:#141a11; cursor:pointer; }
+.chat-body{ max-width:76%; min-width:0; }
+.chat-meta{ font-size:11.5px; color:#93a483; margin:0 2px 3px; display:flex; gap:7px; }
+.chat-msg.mine .chat-meta{ flex-direction:row-reverse; }
+.chat-bubble{ background:rgba(52,64,45,.55); border:1px solid rgba(196,214,182,.10); border-radius:4px 14px 14px 14px; padding:8px 12px; font-size:14.5px; line-height:1.5; word-break:break-word; white-space:pre-wrap; }
+.chat-msg.mine .chat-bubble{ background:rgba(116,149,106,.55); border-radius:14px 4px 14px 14px; }
+.chat-card{ display:flex; gap:11px; align-items:center; background:rgba(38,47,34,.85); border:1px solid rgba(196,214,182,.16); border-radius:14px; padding:10px 12px; cursor:pointer; min-width:min(260px,68vw); }
+.chat-card:active{ transform:scale(.985); }
+.chat-card img{ width:48px; height:48px; border-radius:9px; object-fit:cover; flex:none; background:#26301f; }
+.chat-card .cc-disc{ width:48px; height:48px; border-radius:50%; flex:none; background:radial-gradient(circle at 50% 50%, #c9deb6 0 18%, #2c3826 19% 62%, #1a2115 63%); }
+.chat-card .cc-main{ min-width:0; flex:1; }
+.chat-card .cc-title{ font-size:14.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chat-card .cc-artist{ font-size:12px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+.chat-card .cc-play{ flex:none; width:34px; height:34px; border-radius:50%; background:#f2f6ea; color:#1d241a; display:flex; align-items:center; justify-content:center; }
+#chat-nickbar{ display:none; padding:16px; gap:10px; flex-direction:column; }
+#chat-nickbar.show{ display:flex; }
+#chat-nickbar p{ margin:0; font-size:13.5px; color:#b9c8a6; line-height:1.6; }
+#chat-nick-input{ appearance:none; border:1px solid rgba(196,214,182,.2); background:rgba(52,64,45,.45); color:#edf2e6; border-radius:12px; padding:12px 14px; font-size:16px; outline:none; }
+#chat-nick-input:focus{ border-color:#86a878; }
+#chat-claim-toggle{ appearance:none; border:none; background:none; color:#8b9680; font-size:12.5px; padding:2px 0; text-align:left; cursor:pointer; }
+#chat-claim-input{ appearance:none; border:1px dashed rgba(201,168,106,.45); background:rgba(52,64,45,.35); color:#f0e3c0; border-radius:12px; padding:12px 14px; font-size:16px; letter-spacing:.14em; text-transform:uppercase; outline:none; }
+#chat-claim-input:focus{ border-color:#c9a86a; }
+.chat-owner-badge{ display:inline-block; vertical-align:1px; margin-left:5px; padding:0 6px; border-radius:999px; background:linear-gradient(145deg,#c9a86a,#a8874e); color:#1d241a; font-size:10.5px; font-weight:800; line-height:16px; letter-spacing:.06em; }
+.chat-meta .chat-owner-badge{ margin-left:0; }
+#chat-join-btn{ appearance:none; border:none; background:#74956a; color:#fff; border-radius:12px; padding:13px; font-size:15px; font-weight:700; cursor:pointer; }
+#chat-foot{ display:none; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid rgba(196,214,182,.12); background:rgba(24,30,20,.92); }
+#chat-foot.show{ display:block; }
+#chat-song-row{ display:flex; gap:8px; margin-bottom:9px; }
+#chat-send-song{ appearance:none; flex:1; border:1px dashed rgba(196,214,182,.3); background:transparent; color:#cfe2ba; border-radius:10px; padding:8px 10px; font-size:13px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-send-song:disabled{ opacity:.45; }
+#chat-input-row{ display:flex; gap:8px; align-items:flex-end; }
+#chat-input{ flex:1; appearance:none; border:1px solid rgba(196,214,182,.2); background:rgba(52,64,45,.45); color:#edf2e6; border-radius:14px; padding:11px 13px; font-size:16px; line-height:1.4; outline:none; resize:none; max-height:96px; font-family:inherit; }
+#chat-input:focus{ border-color:#86a878; }
+#chat-send-btn{ appearance:none; flex:none; border:none; background:#74956a; color:#fff; border-radius:14px; padding:0 18px; height:44px; font-size:14.5px; font-weight:700; cursor:pointer; }
+#chat-send-btn:active{ transform:scale(.96); }
+#chat-status{ font-size:12px; color:#93a483; text-align:center; padding:6px 12px 0; min-height:16px; }
+.chat-row-btn{ width:32px !important; height:32px !important; flex:none; }
+.chat-row-btn svg{ width:15px; height:15px; }
+@media (prefers-reduced-motion:reduce){ #chat-panel{ transition:none; } }
+
+/* Announcement board — official gold, distinct from user messages */
+#chat-announce{ display:none; border-bottom:1px solid rgba(201,168,106,.28); background:linear-gradient(180deg, rgba(201,168,106,.14), rgba(201,168,106,.05)); }
+#chat-announce.show{ display:block; }
+.ann-head{ display:flex; align-items:center; gap:8px; width:100%; appearance:none; border:none; background:none; color:#f0e3c0; padding:9px 14px; cursor:pointer; font:inherit; text-align:left; -webkit-tap-highlight-color:transparent; }
+.ann-badge{ flex:none; padding:1px 7px; border-radius:999px; background:linear-gradient(145deg,#c9a86a,#a8874e); color:#1d241a; font-size:10.5px; font-weight:800; letter-spacing:.08em; line-height:16px; }
+.ann-title{ flex:1; min-width:0; font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ann-chev{ flex:none; font-size:12px; color:#c9b98a; }
+.ann-box{ max-height:42vh; overflow-y:auto; padding:2px 14px 12px; -webkit-overflow-scrolling:touch; }
+.ann-item{ padding:9px 0 10px; border-top:1px dashed rgba(201,168,106,.22); }
+.ann-item:first-child{ border-top:none; padding-top:2px; }
+.ann-item-head{ display:flex; align-items:baseline; gap:8px; }
+.ann-item-title{ flex:1; min-width:0; font-size:14px; font-weight:700; color:#f4ead2; }
+.ann-item-date{ flex:none; font-size:11.5px; color:#b3a37e; }
+.ann-item-body{ margin-top:4px; font-size:13.5px; line-height:1.65; color:#e8dfc8; white-space:pre-wrap; word-break:break-word; }
+.ann-item:not(.latest){ opacity:.72; }
+#chat-entry-pill .chat-ann-dot{ position:absolute; top:-3px; left:-3px; width:10px; height:10px; border-radius:50%; background:#c9a86a; border:2px solid #12160f; display:none; }
+
 </style>
 </body>
 </html>

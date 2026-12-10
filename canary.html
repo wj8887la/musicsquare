@@ -5672,12 +5672,12 @@
               if (replyTarget && replyTarget.seq === m.seq) setReply(null);
             }
             else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); setReply(null); sysLine('站长已清屏'); }
-            else if (m.t === 'closed') { closedHall = true; sysLine('聊天室已关闭'); paintOnline(); }
+            else if (m.t === 'closed') { closedHall = true; stopSyncLocal(); sysLine('聊天室已关闭'); paintOnline(); }
             else if (m.t === 'kicked') { kicked = true; sysLine(m.text || '你已被移出聊天室'); showToast(m.text || '你已被移出聊天室'); }
           };
           ws.onclose = function(ev){
             connected = false; connecting = false; paintOnline();
-            if (ev.code === 4001) { closedHall = true; paintOnline(); return; }
+            if (ev.code === 4001) { closedHall = true; stopSyncLocal(); paintOnline(); return; }
             if (ev.code === 4002 || ev.code === 4003) { kicked = true; return; }
             if (ev.code === 1006) { lsSet(LS_TOKEN, ''); }
             scheduleReconnect();
@@ -5851,6 +5851,7 @@
       var pausedSince = 0, lastPlayingAt = 0, lastPlayTryAt = 0, lastEndedNudgeAt = 0;
       var hallSrcAtStart = '', hallRetries = {}, msHooked = false, lastDurReportAt = 0;
       var preResolved = {}; // qid -> track object with audioUrl warmed
+      var sleepArmedAt = 0; // last time the sleep-timer label was seen armed
       var syncBar = $id('chat-sync'), syncQueueEl = $id('chat-sync-queue');
       var audioEl = document.getElementById('audio');
 
@@ -5936,6 +5937,22 @@
           sendSync({ t: 'sync_duration', id: syncState.cur.id, duration: Math.round(d) });
         }
       }
+      // Report duration only when the server lacks it or disagrees (>2s).
+      // Kuwo (and any slow-metadata source) often has duration=NaN at
+      // waitReady time; loadedmetadata/durationchange below catch it later.
+      // Without this the server duration stayed 0 and the hall never
+      // auto-advanced (hell-test Bug 1).
+      function maybeReportDuration(){
+        if (!following || !syncState || !syncState.cur || !audioEl) return;
+        if (!isFinite(audioEl.duration) || audioEl.duration <= 0) return;
+        var sd = syncState.cur.duration || 0;
+        if (!sd || Math.abs(audioEl.duration - sd) > 2) reportDuration();
+      }
+      if (audioEl) {
+        audioEl.addEventListener('loadedmetadata', maybeReportDuration);
+        audioEl.addEventListener('durationchange', maybeReportDuration);
+        audioEl.addEventListener('canplay', maybeReportDuration);
+      }
       function seekToLive(){
         if (!audioEl || !syncState || !syncState.cur) return;
         var target = livePos();
@@ -5949,6 +5966,19 @@
         var track = preResolved[cur.id] || deserializeTrack(cur.track);
         if (!track) { showToast('大厅这首歌信息不完整'); return; }
         if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+        // Rejoin fast path: same hall track already loaded (rapid
+        // follow/unfollow toggling used to reload the stream every time and
+        // took ~60s to reconverge). Seek straight to live position.
+        if (audioEl && state.currentTrack && state.currentTrack.uid === cur.track.uid
+            && state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl
+            && audioEl.readyState >= 2 && !audioEl.ended) {
+          hallSrcAtStart = '';
+          seekToLive();
+          if (cur.playing) { var pf = audioEl.play(); if (pf && pf.catch) pf.catch(function(){}); }
+          else { try { audioEl.pause(); } catch(e){} }
+          maybeReportDuration();
+          return;
+        }
         switchingTrack = true;
         pausedSince = 0; lastPlayingAt = Date.now();
         hallSrcAtStart = audioEl ? (audioEl.currentSrc || '') : '';
@@ -6044,6 +6074,37 @@
           });
         } catch(e){}
       }
+      // Hall closed by admin: stop sync playback + clear following locally.
+      // Server clears sync state and broadcasts sync-clear + closed, but the
+      // socket dies right after, so the client must not keep playing/following.
+      function stopSyncLocal(){
+        var wasFollowing = following;
+        following = false;
+        syncStartToken++;
+        switchingTrack = false;
+        if (audioEl) { audioEl.playbackRate = 1; try { audioEl.pause(); } catch(e){} }
+        syncState = { cur: null, queue: [], followers: 0 };
+        paintSync();
+        if (wasFollowing) showToast('聊天室已关闭，已退出一起听');
+      }
+      // Sleep timer expiry = explicit pause intent (hell-test Bug 2): the
+      // timer pauses audio directly, then the drift watchdog revived it and
+      // fought for ~25s. The timer label (#sleep-lab) is visible while armed
+      // and hides in the same tick as the expiry pause, so watch for
+      // armed -> disarmed + paused and exit follow immediately.
+      function sleepArmed(){
+        var lab = $id('sleep-lab');
+        return !!(lab && lab.style.display !== 'none' && lab.textContent);
+      }
+      setInterval(function(){
+        if (sleepArmed()) { sleepArmedAt = Date.now(); return; }
+        if (following && syncState && syncState.cur && syncState.cur.playing
+            && audioEl && audioEl.paused && !audioEl.ended && audioEl.readyState >= 2
+            && sleepArmedAt && Date.now() - sleepArmedAt < 1500) {
+          sleepArmedAt = 0;
+          exitFollow('定时关闭：已退出跟随');
+        }
+      }, 400);
       // Drift correction loop
       setInterval(function(){
         if (!following || !syncState || !syncState.cur || !audioEl || switchingTrack) { pausedSince = 0; return; }
@@ -6060,7 +6121,7 @@
           var localDur = isFinite(audioEl.duration) ? audioEl.duration : 0;
           if (audioEl.ended || (dur && live >= dur - 8) || (localDur && audioEl.currentTime >= localDur - 8)) {
             pausedSince = 0;
-            if (dur && live >= dur - 2) {
+            if ((dur && live >= dur - 2) || audioEl.ended) {
               if (now - lastEndedNudgeAt > 8000) { lastEndedNudgeAt = now; sendSync({ t: 'sync_ended', id: cur.id }); }
             } else if (!audioEl.ended && srcIsHallTrack() && now - lastPlayTryAt > 3000) {
               lastPlayTryAt = now; seekToLive();
@@ -6098,8 +6159,9 @@
         else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
         // Re-report duration if server value disagrees with our loaded track
         // (feeds the server's majority-correction; src-guarded).
-        if (cur.duration && isFinite(audioEl.duration) && Math.abs(audioEl.duration - cur.duration) > 2
-            && now - lastDurReportAt > 15000) reportDuration();
+        if (isFinite(audioEl.duration) && audioEl.duration > 0
+            && (!cur.duration || Math.abs(audioEl.duration - cur.duration) > 2)
+            && now - lastDurReportAt > 5000) reportDuration();
         preResolveNext();
       }, 1000);
       document.addEventListener('visibilitychange', function(){

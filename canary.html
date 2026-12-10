@@ -5845,6 +5845,11 @@
       var syncState = null, following = false, myOwner = false;
       var clockOffset = 0, clockBestRtt = Infinity, pingSeq = 0;
       var syncStartToken = 0, switchingTrack = false, lastSyncSeekAt = 0;
+      // Bug-fix state (2026-12-11 soak): explicit user-pause intent + hardened
+      // fallback. pausedSince/lastPlayingAt gate the heuristic; hallSrcAtStart
+      // guards against reporting the previous track's residual duration.
+      var pausedSince = 0, lastPlayingAt = 0, lastPlayTryAt = 0, lastEndedNudgeAt = 0;
+      var hallSrcAtStart = '', hallRetries = {}, msHooked = false, lastDurReportAt = 0;
       var preResolved = {}; // qid -> track object with audioUrl warmed
       var syncBar = $id('chat-sync'), syncQueueEl = $id('chat-sync-queue');
       var audioEl = document.getElementById('audio');
@@ -5876,7 +5881,7 @@
         var titleEl = $id('sync-title'), subEl = $id('sync-sub'), coverEl = $id('sync-cover');
         if (cur) {
           titleEl.textContent = (cur.playing ? '🎧 一起听 · ' : '⏸ 一起听已暂停 · ') + (cur.track.title || '');
-          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' 点的 · ' + (syncState.followers || 0) + ' 人跟随 · 队列 ' + queue.length + ' 首';
+          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' 点的 · ' + (syncState.followers || 0) + ' 人跟随 · 队列 ' + queue.length + ' 首' + (following ? '' : ' · 你未跟随');
           if (cur.track.cover && /^https:\/\//i.test(cur.track.cover)) { coverEl.src = cur.track.cover; coverEl.style.display = 'block'; }
           else coverEl.style.display = 'none';
         } else {
@@ -5912,10 +5917,24 @@
         });
       }
 
+      // True only when the <audio> element is really loaded with the hall
+      // track. state.currentTrack flips synchronously in playTrack while the
+      // src swaps async — without this, reportDuration() read the PREVIOUS
+      // track's residual duration and the server locked it in (soak Bug 2).
+      function srcIsHallTrack(){
+        if (!syncState || !syncState.cur || !audioEl || !audioEl.currentSrc) return false;
+        if (!state.currentTrack || state.currentTrack.uid !== syncState.cur.track.uid) return false;
+        if (audioEl.currentSrc !== hallSrcAtStart) return true;
+        return !!(state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl);
+      }
       function reportDuration(){
-        if (!syncState || !syncState.cur || !audioEl) return;
+        if (!syncState || !syncState.cur || !audioEl || switchingTrack) return;
+        if (!srcIsHallTrack() || audioEl.ended) return;
         var d = audioEl.duration;
-        if (isFinite(d) && d > 0) sendSync({ t: 'sync_duration', id: syncState.cur.id, duration: Math.round(d) });
+        if (isFinite(d) && d > 0) {
+          lastDurReportAt = Date.now();
+          sendSync({ t: 'sync_duration', id: syncState.cur.id, duration: Math.round(d) });
+        }
       }
       function seekToLive(){
         if (!audioEl || !syncState || !syncState.cur) return;
@@ -5931,12 +5950,14 @@
         if (!track) { showToast('大厅这首歌信息不完整'); return; }
         if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
         switchingTrack = true;
+        pausedSince = 0; lastPlayingAt = Date.now();
+        hallSrcAtStart = audioEl ? (audioEl.currentSrc || '') : '';
         var p = playTrack(track);
         var tries = 0;
         (function waitReady(){
           if (token !== syncStartToken || !following) { switchingTrack = false; return; }
           tries++;
-          if (audioEl && audioEl.readyState >= 2 && !audioEl.paused) {
+          if (audioEl && audioEl.readyState >= 2 && !audioEl.paused && srcIsHallTrack()) {
             switchingTrack = false;
             seekToLive();
             reportDuration();
@@ -5980,26 +6001,105 @@
         preResolved[head.qid] = track;
         if (typeof ensureTrackDetails === 'function') ensureTrackDetails(track).catch(function(){});
       }
+      // Leaving follow must be obvious: toast + sync-bar flash + the sub-line
+      // gains 你未跟随 (paintSync). Silent kicks froze soak clients (Bug 1).
+      function exitFollow(msg){
+        if (!following) return;
+        setFollowing(false);
+        showToast(msg || '已退出跟随，自由听歌');
+        syncBar.classList.remove('sync-flash');
+        void syncBar.offsetWidth;
+        syncBar.classList.add('sync-flash');
+        setTimeout(function(){ syncBar.classList.remove('sync-flash'); }, 2600);
+      }
+      // Explicit user-pause intent (primary signal): player button, current-row
+      // button, spacebar, Media Session pause. Inferring intent from audio
+      // state alone misfired on loading/ended/transition gaps.
+      function userPauseIntent(){
+        if (following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) exitFollow();
+      }
+      document.addEventListener('click', function(ev){
+        if (!ev.target || !ev.target.closest) return;
+        if (ev.target.closest('#play-btn')) { userPauseIntent(); return; }
+        var rb = ev.target.closest('.row-play-btn');
+        if (rb && syncState && syncState.cur && rb.dataset.uid === syncState.cur.track.uid) userPauseIntent();
+      }, true);
+      document.addEventListener('keydown', function(ev){
+        if (ev.code !== 'Space') return;
+        var tag = document.activeElement && document.activeElement.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        userPauseIntent();
+      }, true);
+      function hookMediaSession(){
+        if (msHooked || !('mediaSession' in navigator)) return;
+        msHooked = true;
+        try {
+          navigator.mediaSession.setActionHandler('pause', function(){
+            userPauseIntent();
+            if (audioEl) audioEl.pause();
+          });
+          navigator.mediaSession.setActionHandler('play', function(){
+            if (following && syncState && syncState.cur && syncState.cur.playing) seekToLive();
+            if (audioEl) { var p = audioEl.play(); if (p && p.catch) p.catch(function(){}); }
+          });
+        } catch(e){}
+      }
       // Drift correction loop
       setInterval(function(){
-        if (!following || !syncState || !syncState.cur || !audioEl || switchingTrack) return;
+        if (!following || !syncState || !syncState.cur || !audioEl || switchingTrack) { pausedSince = 0; return; }
         if (document.hidden) return;
         var cur = syncState.cur;
         if (!state.currentTrack || state.currentTrack.uid !== cur.track.uid) return;
-        if (!cur.playing) return;
+        if (!cur.playing) { pausedSince = 0; return; }
+        var now = Date.now(), live = livePos();
+        var dur = cur.duration || (isFinite(audioEl.duration) ? audioEl.duration : 0);
         if (audioEl.paused) {
-          // User paused locally (lock screen / player button) = leave follow.
-          if (audioEl.readyState >= 3 && Date.now() - lastSyncSeekAt > 3000) {
-            setFollowing(false);
-            showToast('已退出跟随，自由听歌');
+          // Ended / near-end / server past end: NEVER a user pause. Nudge the
+          // server to advance (throttled) or resume; waiting silently here is
+          // what froze all soak clients after the 2nd auto-advance.
+          var localDur = isFinite(audioEl.duration) ? audioEl.duration : 0;
+          if (audioEl.ended || (dur && live >= dur - 8) || (localDur && audioEl.currentTime >= localDur - 8)) {
+            pausedSince = 0;
+            if (dur && live >= dur - 2) {
+              if (now - lastEndedNudgeAt > 8000) { lastEndedNudgeAt = now; sendSync({ t: 'sync_ended', id: cur.id }); }
+            } else if (!audioEl.ended && srcIsHallTrack() && now - lastPlayTryAt > 3000) {
+              lastPlayTryAt = now; seekToLive();
+              var p1 = audioEl.play(); if (p1 && p1.catch) p1.catch(function(){});
+            }
+            return;
+          }
+          // Buffering / loading / seeking shortly after playing: transition
+          // gap, not intent. Resume instead of kicking.
+          if ((audioEl.readyState < 3 || audioEl.seeking || (audioEl.networkState === 2 && audioEl.readyState < 4)) && now - lastPlayingAt < 20000) {
+            pausedSince = 0;
+            if (srcIsHallTrack() && now - lastPlayTryAt > 3000) {
+              lastPlayTryAt = now;
+              var p2 = audioEl.play(); if (p2 && p2.catch) p2.catch(function(){});
+            }
+            return;
+          }
+          // Fallback heuristic (unhooked pause paths, e.g. sleep timer):
+          // sustained >5s, fully buffered, clearly mid-track, well clear of
+          // the last sync seek. Anything less keeps following.
+          if (!pausedSince) pausedSince = now;
+          if (now - pausedSince > 5000 && now - lastSyncSeekAt > 8000 && audioEl.readyState >= 3
+              && live > 10 && (!dur || live < dur - 15)) {
+            pausedSince = 0;
+            exitFollow();
           }
           return;
         }
-        var drift = livePos() - audioEl.currentTime;
+        pausedSince = 0;
+        lastPlayingAt = now;
+        var drift = live - audioEl.currentTime;
         if (Math.abs(drift) > 1.5) { seekToLive(); audioEl.playbackRate = 1; }
         else if (drift > 0.3) audioEl.playbackRate = 1.05;
         else if (drift < -0.3) audioEl.playbackRate = 0.95;
         else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
+        // Re-report duration if server value disagrees with our loaded track
+        // (feeds the server's majority-correction; src-guarded).
+        if (cur.duration && isFinite(audioEl.duration) && Math.abs(audioEl.duration - cur.duration) > 2
+            && now - lastDurReportAt > 15000) reportDuration();
         preResolveNext();
       }, 1000);
       document.addEventListener('visibilitychange', function(){
@@ -6021,6 +6121,8 @@
         if (audioEl) audioEl.playbackRate = 1;
         paintSync();
         if (on) {
+          hookMediaSession();
+          lastPlayingAt = Date.now(); pausedSince = 0;
           for (var i = 0; i < 5; i++) setTimeout(pingClock, i * 300);
           if (syncState && syncState.cur) startHallTrack();
           else showToast('已加入一起听，点一首歌开始吧');
@@ -7720,6 +7822,8 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-sync{ display:none; align-items:center; gap:9px; padding:9px 12px; border-bottom:1px solid rgba(196,214,182,.12);
   background:linear-gradient(145deg, rgba(134,168,120,.20), rgba(52,64,45,.35)); }
 #chat-sync.show{ display:flex; }
+#chat-sync.sync-flash{ animation:syncFlash 1.3s ease-in-out 2; }
+@keyframes syncFlash{ 0%,100%{ box-shadow:inset 0 0 0 0 rgba(224,150,130,0); } 50%{ box-shadow:inset 0 0 0 2px rgba(224,150,130,.85); background:linear-gradient(145deg, rgba(196,85,59,.38), rgba(52,64,45,.35)); } }
 #sync-cover{ width:38px; height:38px; border-radius:9px; object-fit:cover; flex:none; display:none; background:#26301f; }
 #chat-sync .sync-main{ flex:1; min-width:0; }
 #sync-title{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

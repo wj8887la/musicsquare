@@ -8767,7 +8767,7 @@ footer{ color:var(--sw-secondary) !important; }
   setInterval(beat,15000);
 })();
 </script>
-<!-- reco-playlists v7 covers single-button entry + fullscreen 4-source grouped -->
+<!-- reco-playlists v8 cache-bust samoye-reco-v4 single-button entry + fullscreen 4-source grouped -->
 <style id="reco-style">
 
 #reco-cards{display:flex;gap:12px;overflow-x:auto;padding:12px 2px 6px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
@@ -8843,7 +8843,8 @@ footer{ color:var(--sw-secondary) !important; }
     {id:'rock',name:'摇滚现场',en:'Rock',kw:'摇滚'}
   ];
   var NE_PLAYLISTS={hot:'3778678',new:'3779629'};
-  var CACHE_KEY='samoye-reco-v3';
+  var CACHE_KEY='samoye-reco-v4';
+  try{['samoye-reco-v1','samoye-reco-v2','samoye-reco-v3'].forEach(function(k){localStorage.removeItem(k);});}catch(e){}
   var data={}, current=null, curSource='netease', loadedSrc={};
   function lang(){return (window.__samoyeLang||'zh')==='en'?'en':'zh';}
   function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}

@@ -3960,6 +3960,9 @@
     }
 
     function prefetchNext(){
+      // LT round-2: while following the hall, local-list prefetch only
+      // competes for bandwidth/API with the playing lossless stream.
+      if(window.__samoyeFollowing) return;
       try{
         if(state.playMode==='single')return;
         const list=getActiveList(); if(!list.length)return;
@@ -5124,7 +5127,7 @@
       });
       // gray: frame-rate lyric sync while playing (timeupdate alone visibly lags)
       let lyricRaf=0;
-      function lyricTick(){ updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
+      function lyricTick(){ if(!window.__samoyeChatOpen) updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
       dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
       dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('pause',()=>{
@@ -5401,7 +5404,7 @@
         +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
         +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
-        +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title">点歌台</span><span class="pick-head-sub">四源搜索 · 点入一起听队列</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
+        +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title" id="pick-head-title">点歌台</span><span class="pick-head-sub" id="pick-head-sub">四源搜索 · 点入一起听队列</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
         +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
         +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span></button><button id="chat-send-song" type="button" aria-label="发卡到聊天室" title="发卡到聊天室"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="m10 12.5 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg><span class="act-label">发卡到聊天室</span></button></div>'
         +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
@@ -5938,15 +5941,33 @@
       document.addEventListener('visibilitychange', function(){ if (!document.hidden && nick && !connected) connect(); });
       window.addEventListener('online', function(){ if (nick && !connected) connect(); });
 
+      // Recently-played log for the 发卡 picker (chat-module local; the
+      // player itself keeps no history). Observed via paintSongBtn tick.
+      var LS_RECENT = 'samoye-recent-tracks', lastRecentUid = '';
+      function recordRecent(cur){
+        if (!cur || !cur.uid || cur.uid === lastRecentUid) return;
+        lastRecentUid = cur.uid;
+        try {
+          var slim = serializeTrack(cur); if (!slim) return;
+          var arr = JSON.parse(lsGet(LS_RECENT) || '[]');
+          if (!Array.isArray(arr)) arr = [];
+          arr = arr.filter(function(x){ return x && x.uid !== slim.uid; });
+          arr.unshift(slim);
+          lsSet(LS_RECENT, JSON.stringify(arr.slice(0, 12)));
+        } catch(e){}
+      }
       function paintSongBtn(){
         var cur = state.currentTrack;
-        sendSongBtn.disabled = !cur;
-        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '发卡到聊天室';
+        recordRecent(cur);
+        // 发卡 is always usable: playing -> one-tap send current;
+        // nothing playing -> opens the card picker sheet.
+        sendSongBtn.disabled = false;
+        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '选一首歌发卡到聊天室';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
       function openPanel(){
-        panelOpen = true; overlay.classList.add('open');
+        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open');
         markRead();
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
@@ -5954,7 +5975,7 @@
         paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); markRead(); }
+      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); markRead(); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);
@@ -6014,7 +6035,10 @@
         ws.send(JSON.stringify(cardPayload));
         if (!panelOpen) openPanel();
       }
-      sendSongBtn.addEventListener('click', function(){ sendCard(state.currentTrack); });
+      sendSongBtn.addEventListener('click', function(){
+        if (state.currentTrack) { sendCard(state.currentTrack); return; }
+        togglePickPanel('card');
+      });
 
       // ---- Emoji panel: curated grid + recent (localStorage), insert at cursor.
       var EMOJIS = ['😀','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😍','🥰','😘','😋','😎','🤔','😐','😴','🥱','😢','😭','😤','😡','🥺','😳','🤯','🥳','😇','🤗','🫡','👍','👏','🙏','💪','🔥','❤️','💔','🎵','🎶','🎧','🎤','🐶','🐱','🌙','⭐','✨','🍻','☕','🌸'];
@@ -6086,6 +6110,74 @@
       var sleepArmedAt = 0; // last time the sleep-timer label was seen armed
       var syncBar = $id('chat-sync'), syncQueueEl = $id('chat-sync-queue');
       var audioEl = document.getElementById('audio');
+      // Round-2 anti-stutter (2026-12-11, Abe: obvious stutter, quality
+      // must NOT drop). Diagnostics + buffer-first discipline: never seek
+      // into unbuffered audio, wait for a real buffer cushion on join,
+      // stretch rate when buffer is thin, one clean stall-wait instead of
+      // repeated seek/stall cycles.
+      var ltDiag = { waiting: 0, stalled: 0, seeks: 0, rateChanges: 0, stallWaits: 0, joins: 0, lastEvent: '' };
+      window.__ltDiag = ltDiag;
+      var stallWaitUntil = 0, lastBufAhead = 0;
+      function bufAheadSec(){
+        if (!audioEl) return 0;
+        try {
+          var b = audioEl.buffered, ct = audioEl.currentTime;
+          for (var i = 0; i < b.length; i++) {
+            if (ct >= b.start(i) - 0.1 && ct <= b.end(i)) return Math.max(0, b.end(i) - ct);
+          }
+          if (b.length) return Math.max(0, b.end(b.length - 1) - ct);
+        } catch(e){}
+        return 0;
+      }
+      function targetBuffered(target){
+        if (!audioEl) return false;
+        try {
+          var b = audioEl.buffered;
+          for (var i = 0; i < b.length; i++) {
+            if (target >= b.start(i) && target + 1.5 <= b.end(i)) return true;
+          }
+        } catch(e){}
+        return false;
+      }
+      if (audioEl) {
+        ['waiting','stalled','seeking','ratechange'].forEach(function(ev){
+          audioEl.addEventListener(ev, function(){
+            if (!following) return;
+            if (ev === 'waiting') ltDiag.waiting++;
+            else if (ev === 'stalled') ltDiag.stalled++;
+            else if (ev === 'seeking') ltDiag.seeks++;
+            else ltDiag.rateChanges++;
+            ltDiag.lastEvent = ev + '@' + new Date().toLocaleTimeString();
+            paintLtDiag();
+          });
+        });
+      }
+      var ltDiagEl = null;
+      function paintLtDiag(){
+        if (!ltDiagEl) return;
+        var host = '';
+        try { host = audioEl && audioEl.currentSrc ? new URL(audioEl.currentSrc).host : ''; } catch(e){}
+        ltDiagEl.textContent = '一起听诊断 waiting ' + ltDiag.waiting + ' · stalled ' + ltDiag.stalled
+          + ' · seek ' + ltDiag.seeks + ' · 变速 ' + ltDiag.rateChanges + ' · 停等 ' + ltDiag.stallWaits
+          + ' / 缓冲 ' + bufAheadSec().toFixed(1) + 's · 漂移 ' + (syncState && syncState.cur && audioEl ? (livePos() - audioEl.currentTime).toFixed(2) : '-') + 's'
+          + ' · 音质 ' + ((state.currentTrack && state.currentTrack.qualityLabel) || '-')
+          + ' / 源 ' + host + ' · ' + ltDiag.lastEvent + '（长按同步条关闭）';
+      }
+      function toggleLtDiag(){
+        if (ltDiagEl) { ltDiagEl.remove(); ltDiagEl = null; return; }
+        ltDiagEl = document.createElement('div');
+        ltDiagEl.id = 'lt-diag';
+        ltDiagEl.style.cssText = 'position:fixed;left:10px;right:10px;bottom:90px;z-index:9999;background:rgba(20,22,17,.92);color:#E9EAE3;font:12px/1.6 monospace;padding:10px 12px;border-radius:12px;white-space:pre-wrap;pointer-events:none';
+        document.body.appendChild(ltDiagEl);
+        paintLtDiag();
+      }
+      if (/[?&]ltdebug=1/.test(location.search)) setTimeout(toggleLtDiag, 1500);
+      (function(){
+        var pressTimer = null;
+        syncBar.addEventListener('touchstart', function(){ pressTimer = setTimeout(toggleLtDiag, 700); }, { passive: true });
+        ['touchend','touchmove','touchcancel'].forEach(function(ev){ syncBar.addEventListener(ev, function(){ clearTimeout(pressTimer); }, { passive: true }); });
+      })();
+      setInterval(function(){ if (ltDiagEl) paintLtDiag(); }, 1000);
 
       function serverNow(){ return Date.now() + clockOffset; }
       function livePos(){
@@ -6115,8 +6207,14 @@
       }
       setInterval(function(){ if (clockBestRtt !== Infinity) clockBestRtt = Math.max(clockBestRtt * 1.5, 250); pingClock(); }, 20000);
 
+      var lastPaintSig = '';
       function paintSync(){
         var cur = syncState && syncState.cur;
+        var sig = [cur ? cur.id : 0, cur ? (cur.playing ? 1 : 0) : 0, syncState ? syncState.followers : 0,
+          ((syncState && syncState.queue) || []).map(function(q){ return q.qid; }).join(','),
+          following ? 1 : 0, myOwner ? 1 : 0, cur ? cur.track.cover : ''].join('|');
+        if (sig === lastPaintSig) return;
+        lastPaintSig = sig;
         var queue = (syncState && syncState.queue) || [];
         syncBar.classList.add('show');
         var titleEl = $id('sync-title'), subEl = $id('sync-sub'), coverEl = $id('sync-cover');
@@ -6197,11 +6295,16 @@
         audioEl.addEventListener('durationchange', maybeReportDuration);
         audioEl.addEventListener('canplay', maybeReportDuration);
       }
-      function seekToLive(){
-        if (!audioEl || !syncState || !syncState.cur) return;
+      function seekToLive(force){
+        if (!audioEl || !syncState || !syncState.cur) return false;
         var target = livePos();
         if (isFinite(audioEl.duration) && audioEl.duration > 0) target = Math.min(target, Math.max(0, audioEl.duration - 0.3));
-        try { audioEl.currentTime = target; lastSyncSeekAt = Date.now(); } catch(e){}
+        // Never seek into unbuffered audio (round-2): that discards the
+        // buffer and restarts download at the seek point — on lossless
+        // streams over mobile data this was the obvious periodic stutter.
+        // Falling behind the hall is fine; stuttering is not.
+        if (!force && !targetBuffered(target)) return false;
+        try { audioEl.currentTime = target; lastSyncSeekAt = Date.now(); return true; } catch(e){ return false; }
       }
       function startHallTrack(){
         if (!syncState || !syncState.cur) return;
@@ -6217,7 +6320,7 @@
             && state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl
             && audioEl.readyState >= 2 && !audioEl.ended) {
           hallSrcAtStart = '';
-          seekToLive();
+          seekToLive(false);
           if (cur.playing) { var pf = audioEl.play(); if (pf && pf.catch) pf.catch(function(){}); }
           else { try { audioEl.pause(); } catch(e){} }
           maybeReportDuration();
@@ -6225,20 +6328,35 @@
         }
         switchingTrack = true;
         pausedSince = 0; lastPlayingAt = Date.now();
+        ltDiag.joins++;
         hallSrcAtStart = audioEl ? (audioEl.currentSrc || '') : '';
         var p = playTrack(track);
-        var tries = 0;
+        var tries = 0, seeked = false;
         (function waitReady(){
           if (token !== syncStartToken || !following) { switchingTrack = false; return; }
           tries++;
-          if (audioEl && audioEl.readyState >= 2 && !audioEl.paused && srcIsHallTrack()) {
-            switchingTrack = false;
-            seekToLive();
-            reportDuration();
-            if (syncState && syncState.cur && !syncState.cur.playing) { try { audioEl.pause(); } catch(e){} }
+          if (audioEl && audioEl.readyState >= 2 && srcIsHallTrack()) {
+            if (!seeked) {
+              // One forced seek to live position, then hold playback until
+              // a real buffer cushion (>=4s) exists — starting instantly
+              // on a lossless stream with <1s buffered guarantees an
+              // immediate stall. Max hold ~8s, then play regardless.
+              seeked = true;
+              seekToLive(true);
+              try { audioEl.pause(); } catch(e){}
+            }
+            if (bufAheadSec() >= 4 || tries > 44) {
+              switchingTrack = false;
+              reportDuration();
+              if (syncState && syncState.cur && syncState.cur.playing) {
+                var pp = audioEl.play(); if (pp && pp.catch) pp.catch(function(){});
+              }
+              return;
+            }
+            setTimeout(waitReady, 250);
             return;
           }
-          if (tries > 60) { switchingTrack = false; reportDuration(); return; }
+          if (tries > 80) { switchingTrack = false; reportDuration(); return; }
           setTimeout(waitReady, 250);
         })();
         if (p && p.catch) p.catch(function(){});
@@ -6269,11 +6387,27 @@
         var head = syncState.queue[0];
         if (preResolved[head.qid]) return;
         var remain = syncState.cur && syncState.cur.duration ? syncState.cur.duration - livePos() : 999;
-        if (remain > 45 && syncState.cur) return;
+        if (remain > 90 && syncState.cur) return;
         var track = deserializeTrack(head.track);
         if (!track) return;
         preResolved[head.qid] = track;
-        if (typeof ensureTrackDetails === 'function') ensureTrackDetails(track).catch(function(){});
+        if (typeof ensureTrackDetails === 'function') {
+          ensureTrackDetails(track).then(function(){
+            // Warm next track's audio bytes only when current buffer is
+            // healthy (>15s) so preloading never starves the playing
+            // lossless stream.
+            if (track.audioUrl && bufAheadSec() > 15 && !preResolved[head.qid + ':warm']) {
+              preResolved[head.qid + ':warm'] = true;
+              try {
+                var warm = new Audio();
+                warm.preload = 'auto';
+                warm.src = track.audioUrl;
+                warm.load();
+                setTimeout(function(){ try { warm.removeAttribute('src'); warm.load(); } catch(e){} }, 60000);
+              } catch(e){}
+            }
+          }).catch(function(){});
+        }
       }
       // Leaving follow must be obvious: toast + sync-bar flash + the sub-line
       // gains 你未跟随 (paintSync). Silent kicks froze soak clients (Bug 1).
@@ -6375,6 +6509,7 @@
           }
           // Buffering / loading / seeking shortly after playing: transition
           // gap, not intent. Resume instead of kicking.
+          if (now < stallWaitUntil && bufAheadSec() < 4) { pausedSince = 0; return; }
           if ((audioEl.readyState < 3 || audioEl.seeking || (audioEl.networkState === 2 && audioEl.readyState < 4)) && now - lastPlayingAt < 20000) {
             pausedSince = 0;
             if (srcIsHallTrack() && now - lastPlayTryAt > 3000) {
@@ -6404,18 +6539,38 @@
         // correction while buffering, seek only large drift with an 8s
         // cooldown, otherwise a gentle proportional rate ramp.
         var drift = live - audioEl.currentTime;
-        var bufAhead = 0;
-        try { var bb = audioEl.buffered; if (bb && bb.length) bufAhead = bb.end(bb.length - 1) - audioEl.currentTime; } catch(e){}
+        var bufAhead = bufAheadSec();
+        lastBufAhead = bufAhead;
         var buffering = audioEl.readyState < 3 || audioEl.seeking || bufAhead < 0.8;
         var rampRate = function(target){
           var step = Math.max(-0.01, Math.min(0.01, target - audioEl.playbackRate));
           if (Math.abs(step) > 0.0005) audioEl.playbackRate = +(audioEl.playbackRate + step).toFixed(4);
         };
-        if (Math.abs(drift) > 5 && now - lastSyncSeekAt > 15000) { seekToLive(); audioEl.playbackRate = 1; }
-        else if (buffering) { if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1; }
-        else if (Math.abs(drift) > 2.5 && now - lastSyncSeekAt > 8000) { seekToLive(); audioEl.playbackRate = 1; }
-        else if (Math.abs(drift) <= 0.45 || (drift > 0.45 && bufAhead < 3)) rampRate(1);
-        else rampRate(1 + Math.max(-0.03, Math.min(0.03, drift * 0.025)));
+        // Round-2: NEVER seek while buffering, at any drift (round-1 still
+        // seeked at drift>5 even mid-buffer — periodic obvious stutter).
+        // Seek only into already-buffered audio. Thin buffer: slow to
+        // 0.97x to stretch it (preservesPitch keeps tone). Buffer nearly
+        // empty while playing: one clean stall-wait until >=4s cushion
+        // instead of repeated micro-stalls.
+        if (buffering) {
+          if (bufAhead < 0.5 && now > stallWaitUntil) {
+            stallWaitUntil = now + 12000;
+            ltDiag.stallWaits++;
+            try { audioEl.pause(); } catch(e){}
+            (function waitBuf(){
+              if (!following || !syncState || !syncState.cur || !syncState.cur.playing) return;
+              if (bufAheadSec() >= 4 || Date.now() > stallWaitUntil) {
+                var pw = audioEl.play(); if (pw && pw.catch) pw.catch(function(){});
+                return;
+              }
+              setTimeout(waitBuf, 400);
+            })();
+          } else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
+        }
+        else if (Math.abs(drift) > 2.5 && now - lastSyncSeekAt > 10000 && targetBuffered(live)) { seekToLive(false); audioEl.playbackRate = 1; }
+        else if (bufAhead < 6) rampRate(0.97);
+        else if (Math.abs(drift) <= 0.6 || (drift > 0.6 && bufAhead < 10)) rampRate(1);
+        else rampRate(1 + Math.max(-0.02, Math.min(0.02, drift * 0.02)));
         // Re-report duration if server value disagrees with our loaded track
         // (feeds the server's majority-correction; src-guarded).
         if (isFinite(audioEl.duration) && audioEl.duration > 0
@@ -6425,7 +6580,7 @@
       }, 1000);
       document.addEventListener('visibilitychange', function(){
         if (!document.hidden && following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) {
-          if (Math.abs(livePos() - audioEl.currentTime) > 2.5 && Date.now() - lastSyncSeekAt > 8000) seekToLive();
+          if (Math.abs(livePos() - audioEl.currentTime) > 2.5 && Date.now() - lastSyncSeekAt > 10000) seekToLive(false);
         }
       });
       // Intercept local auto-advance while following: server decides next.
@@ -6438,6 +6593,7 @@
 
       function setFollowing(on){
         following = on;
+        window.__samoyeFollowing = on;
         if (audioEl) { try { audioEl.preload = on ? 'auto' : 'metadata'; } catch(e){} }
         sendSync({ t: 'sync_follow', on: on });
         if (audioEl) audioEl.playbackRate = 1;
@@ -6490,12 +6646,30 @@
           pickResults = $id('pick-results'), pickStatus = $id('pick-status');
       var pickSeq = 0;
       var pickBtn = $id('chat-pick-btn');
-      pickBtn.addEventListener('click', function(){
-        var open = pickPanel.classList.toggle('show');
-        pickBtn.classList.toggle('on', open);
-        pickBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) { try { pickInput.focus(); } catch(e){} }
-      });
+      // Panel serves two modes: 'pick' （点歌入一起听队列） and 'card'
+      // （发卡到聊天室： no song playing -> choose from recent/favorites/search).
+      var pickMode = 'pick';
+      function setPickMode(mode){
+        pickMode = mode;
+        $id('pick-head-title').textContent = mode === 'card' ? '发卡到聊天室' : '点歌台';
+        $id('pick-head-sub').textContent = mode === 'card' ? '选一首发卡片 · 也可搜索' : '四源搜索 · 点入一起听队列';
+        pickBtn.classList.toggle('on', pickPanel.classList.contains('show') && mode === 'pick');
+        sendSongBtn.classList.toggle('on', pickPanel.classList.contains('show') && mode === 'card');
+        pickBtn.setAttribute('aria-expanded', pickPanel.classList.contains('show') && mode === 'pick' ? 'true' : 'false');
+        sendSongBtn.setAttribute('aria-expanded', pickPanel.classList.contains('show') && mode === 'card' ? 'true' : 'false');
+      }
+      function togglePickPanel(mode){
+        var wasOpen = pickPanel.classList.contains('show');
+        if (wasOpen && pickMode === mode) {
+          pickPanel.classList.remove('show'); setPickMode(mode); return;
+        }
+        setPickMode(mode);
+        pickPanel.classList.add('show'); setPickMode(mode);
+        if (mode === 'card' && !pickInput.value.trim()) paintCardHome();
+        if (mode === 'pick' && !pickInput.value.trim()) { pickResults.textContent = ''; pickStatus.textContent = ''; }
+        try { pickInput.focus(); } catch(e){}
+      }
+      pickBtn.addEventListener('click', function(){ togglePickPanel('pick'); });
       function pickFetch(url){
         return Promise.race([
           fetch(url).then(function(r){ return r.json(); }),
@@ -6552,8 +6726,34 @@
           return out;
         });
       }
+      function pickSection(label){
+        var d = document.createElement('div'); d.className = 'pick-sec'; d.textContent = label;
+        pickResults.appendChild(d);
+      }
+      function paintCardHome(){
+        pickResults.textContent = '';
+        var recent = [];
+        try { recent = JSON.parse(lsGet(LS_RECENT) || '[]'); } catch(e){}
+        if (!Array.isArray(recent)) recent = [];
+        recent = recent.map(function(x){ return deserializeTrack(x); }).filter(Boolean);
+        var favs = (state.favorites || []).slice(0, 20);
+        var seen = {};
+        recent = recent.filter(function(t){ if (seen[t.uid]) return false; seen[t.uid] = 1; return true; });
+        favs = favs.filter(function(t){ if (seen[t.uid]) return false; seen[t.uid] = 1; return true; });
+        if (!recent.length && !favs.length) {
+          pickStatus.textContent = '暂无最近播放和收藏，搜一首发卡吧';
+          return;
+        }
+        pickStatus.textContent = '';
+        if (recent.length) { pickSection('最近播放'); paintPickRows(recent); }
+        if (favs.length) { pickSection('我的收藏'); paintPickRows(favs); }
+        pickResults.scrollTop = 0;
+      }
       function paintPick(list){
         pickResults.textContent = '';
+        paintPickRows(list);
+      }
+      function paintPickRows(list){
         var srcName = { netease:'网易云', qq:'QQ音乐', kuwo:'酷我', joox:'JOOX' };
         list.forEach(function(track){
           var row = document.createElement('div'); row.className = 'pick-row';
@@ -6564,9 +6764,16 @@
           var a = document.createElement('div'); a.className = 'pick-artist';
           a.textContent = (track.artist || '') + ' · ' + (srcName[track.source] || '');
           main.appendChild(t); main.appendChild(a); row.appendChild(main);
-          var b = document.createElement('button'); b.type = 'button'; b.className = 'pick-btn'; b.textContent = '点歌';
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'pick-btn';
+          b.textContent = pickMode === 'card' ? '发卡' : '点歌';
           b.addEventListener('click', function(){
             if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+            if (pickMode === 'card') {
+              sendCard(track);
+              b.textContent = '已发 ✓'; b.disabled = true;
+              setTimeout(function(){ b.textContent = '发卡'; b.disabled = false; }, 4000);
+              return;
+            }
             requestSong(track);
             b.textContent = '已点 ✓'; b.disabled = true;
             setTimeout(function(){ b.textContent = '点歌'; b.disabled = false; }, 6000);
@@ -6577,7 +6784,7 @@
       }
       function doPickSearch(){
         var kw = pickInput.value.trim();
-        if (!kw) return;
+        if (!kw) { if (pickMode === 'card') paintCardHome(); return; }
         var seq = ++pickSeq;
         pickStatus.textContent = '搜索中…';
         pickSearch(kw).then(function(list){
@@ -6619,7 +6826,7 @@
 
       // Returning guests connect in background so unread badge works
       if (nick) setTimeout(connect, 2500);
-      window.__samoyeChat = { open: openPanel, close: closePanel, unread: function(){ return unread; }, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
+      window.__samoyeChat = { open: openPanel, close: closePanel, unread: function(){ return unread; }, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { diag: ltDiag, bufAhead: bufAheadSec, state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
     })();
 
     /*chat-module-end*/
@@ -8160,7 +8367,10 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   #shortcut-toggle-btn{ display:none; }
   #chat-entry-pill{ padding:7px 10px; font-size:12.5px; min-height:36px; }
 }
-#chat-entry-pill .chat-unread{ position:absolute; top:-5px; right:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#c4553b; color:#fff; font-size:10.5px; font-weight:800; line-height:17px; text-align:center; display:none; }
+#chat-entry-pill .chat-unread{ position:absolute; top:1px; right:1px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#D64541; color:#fff; border:1.5px solid #fff; box-shadow:0 2px 8px rgba(214,69,65,.45); font-size:10.5px; font-weight:800; line-height:15px; text-align:center; display:none; z-index:2; }
+#chat-entry-pill.has-unread .chat-unread{ animation:chat-unread-pulse 2.2s ease-in-out infinite; }
+@keyframes chat-unread-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.14); } }
+@media (prefers-reduced-motion:reduce){ #chat-entry-pill.has-unread .chat-unread{ animation:none; } }
 #chat-overlay{ position:fixed; inset:0; z-index:1300; display:none; }
 #chat-overlay.open{ display:block; }
 #chat-backdrop{ position:absolute; inset:0; background:rgba(5,8,5,.55); }
@@ -8366,7 +8576,7 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-sync #sync-title{ font-size:13.5px; }
 #chat-sync #sync-sub{ font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:0; }
 #chat-sync #sync-follow-btn{ min-height:34px; padding:6px 13px; font-size:12.5px; }
-#chat-sync #sync-queue-btn{ flex:none; appearance:none; cursor:pointer; font:inherit;
+#chat-sync #sync-queue-btn,#chat-sync #sync-pick-btn{ flex:none; appearance:none; cursor:pointer; font:inherit;
   border:1px solid rgba(255,255,255,.35); background:rgba(18,19,16,.30); color:#fff;
   border-radius:999px; padding:5px 11px; font-size:12px; min-height:32px; }
 #chat-sync #sync-owner-ctl{ gap:6px; }
@@ -8969,6 +9179,17 @@ footer{ color:var(--sw-secondary) !important; }
   #chat-song-row #chat-send-song{ box-shadow:none; }
 }
 @media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
+
+/* ===== 发卡选歌面板 (2026-12-11 Abe: 发卡不能直接使用/必须要到主播放页面)
+   Nothing playing -> 发卡 opens picker (recent/favorites/search) in the
+   same thumb sheet as 点歌台； playing -> one-tap send current. ===== */
+.pick-sec{ font-size:11.5px; font-weight:700; letter-spacing:.12em; color:var(--sw-secondary);
+  padding:10px 2px 2px; }
+.pick-sec:first-child{ padding-top:2px; }
+#chat-song-row #chat-send-song.on{ border-color:var(--sw-primary) !important;
+  background:var(--sw-chip) !important; color:var(--sw-entity) !important;
+  box-shadow:inset 0 2px 8px rgba(59,66,40,.14); }
+#chat-song-row #chat-send-song{ cursor:pointer; }
 </style>
 </body>
 </html>

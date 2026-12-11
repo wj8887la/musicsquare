@@ -8683,14 +8683,26 @@ footer{ color:var(--sw-secondary) !important; }
   if(!el||!txt) return;
   var base='https://chat.samoye.bond';
   try{ base=localStorage.getItem('samoye-chat-base')||base; }catch(e){}
-  var uid='';
+  // Stable per-device uid: prefer chat uid so heartbeat and chat WS dedupe
+  // to one person; persist presence uid so refresh doesn't recount.
+  function readUid(){
+    try{
+      var u=localStorage.getItem('samoye-chat-uid')||localStorage.getItem('samoye-presence-uid')||'';
+      if(!/^[a-z0-9-]{8,40}$/i.test(u)){
+        u='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+        localStorage.setItem('samoye-presence-uid',u);
+      }
+      return u;
+    }catch(e){ return uid||('p-'+Math.random().toString(36).slice(2,12)); }
+  }
+  var uid=readUid();
+  // Per-tab session id: closing one tab leaves only that session, other
+  // tabs of same device keep the person counted.
+  var sid='';
   try{
-    uid=localStorage.getItem('samoye-chat-uid')||localStorage.getItem('samoye-presence-uid')||'';
-    if(!/^[a-z0-9-]{8,40}$/i.test(uid)){
-      uid='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
-      localStorage.setItem('samoye-presence-uid',uid);
-    }
-  }catch(e){ uid='p-'+Math.random().toString(36).slice(2,12); }
+    sid=sessionStorage.getItem('samoye-presence-sid')||'';
+    if(!/^[a-z0-9-]{4,40}$/i.test(sid)){ sid='s-'+Math.random().toString(36).slice(2,12); sessionStorage.setItem('samoye-presence-sid',sid); }
+  }catch(e){ sid='s-'+Math.random().toString(36).slice(2,12); }
   var online=null;
   function paint(){
     if(online===null){ el.hidden=true; return; }
@@ -8698,19 +8710,32 @@ footer{ color:var(--sw-secondary) !important; }
     txt.textContent = lang==='en' ? (online+' online') : ('在线 '+online+' 人');
     el.hidden=false;
   }
+  function post(payload){
+    return fetch(base+'/presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),keepalive:true,cache:'no-store'})
+      .then(function(r){ if(!r.ok) throw 0; return r.json(); });
+  }
   function beat(){
-    // Abe 口径: 页面开着就算在线, 后台/锁屏也继续心跳 (窗口 300s 兜节流)
-    fetch(base+'/presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:uid}),keepalive:true})
-      .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    // Abe 口径: 页面开着就算在线, 后台/锁屏也继续心跳 (15s beat, 150s 窗口)
+    var cur=readUid();
+    if(cur!==uid){ post({uid:uid,sid:sid,leave:true}).catch(function(){}); uid=cur; }
+    post({uid:uid,sid:sid})
       .then(function(d){ if(d&&d.ok&&typeof d.online==='number'){ online=Math.max(1,d.online); paint(); } })
-      .catch(function(){ online=null; paint(); });
+      .catch(function(){});
+  }
+  function leave(){
+    try{
+      var body=JSON.stringify({uid:uid,sid:sid,leave:true});
+      if(navigator.sendBeacon) navigator.sendBeacon(base+'/presence', new Blob([body],{type:'text/plain'}));
+      else post({uid:uid,sid:sid,leave:true}).catch(function(){});
+    }catch(e){}
   }
   window.addEventListener('samoye-lang-change',paint);
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) beat(); });
   window.addEventListener('focus',beat);
   window.addEventListener('pageshow',beat);
+  window.addEventListener('pagehide',leave);
   beat();
-  setInterval(beat,30000);
+  setInterval(beat,15000);
 })();
 </script>
 </body>

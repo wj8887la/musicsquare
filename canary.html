@@ -4157,10 +4157,11 @@
 
     // reco-playlists bridge (tail module UI)
     window.__samoyeReco={
+      jooxToken:(typeof JOOX_TOKEN!=='undefined'?JOOX_TOKEN:''),
       play(tracks,index){
         const list=(tracks||[]).map(tr=>{
           let ex=state.trackMap.get(tr.uid);
-          if(!ex){ ex={...tr,displayIndex:1,keyword:'',lrc:null,quality:null,qualityLabel:null}; state.trackMap.set(tr.uid,ex); }
+          if(!ex){ ex={...tr,displayIndex:tr.displayIndex||1,keyword:tr.keyword||'',lrc:tr.lrc||null,quality:null,qualityLabel:null}; state.trackMap.set(tr.uid,ex); }
           return ex;
         });
         if(!list.length)return;
@@ -4172,7 +4173,7 @@
         if(state.playlists.some(pl=>pl.name===name)){ showToast('已在我的歌单里'); return; }
         const list=(tracks||[]).map(tr=>{
           let ex=state.trackMap.get(tr.uid);
-          if(!ex){ ex={...tr,displayIndex:1,keyword:'',lrc:null,quality:null,qualityLabel:null}; state.trackMap.set(tr.uid,ex); }
+          if(!ex){ ex={...tr,displayIndex:tr.displayIndex||1,keyword:tr.keyword||'',lrc:tr.lrc||null,quality:null,qualityLabel:null}; state.trackMap.set(tr.uid,ex); }
           return ex;
         });
         const id='pl-'+Date.now()+'-'+Math.random().toString(16).slice(2);
@@ -8766,7 +8767,7 @@ footer{ color:var(--sw-secondary) !important; }
   setInterval(beat,15000);
 })();
 </script>
-<!-- reco-playlists v3 fullscreen-page -->
+<!-- reco-playlists v5 fullscreen 4-source grouped -->
 <style id="reco-style">
 #reco-panel{margin-top:0}
 @media (min-width:1081px){.search-panel{grid-column:1;grid-row:1}.player-panel{grid-column:2;grid-row:1}.playlist-panel{grid-column:3;grid-row:1}#reco-panel{grid-column:1/-1;grid-row:2}}
@@ -8815,29 +8816,53 @@ footer{ color:var(--sw-secondary) !important; }
 #reco-close:active{transform:scale(.94)}
 .reco-page-title{font-size:20px;font-weight:700;color:var(--sw-ink,#222)}
 .reco-page-sub{font-size:12px;color:var(--sw-secondary,#74766D);margin-top:2px}
-#reco-page #reco-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:16px 14px;overflow:visible;padding:14px 0 6px}
+#reco-page #reco-cards{display:block;overflow:visible;padding:6px 0}
+.reco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:16px 14px;padding:12px 0 4px}
 #reco-page .reco-card{flex:none;width:100%}
 #reco-page .reco-cover{width:100%;height:auto;aspect-ratio:1}
-@media (min-width:861px){#reco-page #reco-cards{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+@media (min-width:861px){.reco-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
 @media (prefers-reduced-motion:reduce){#reco-page{transition:none}}
+.reco-group{margin-top:18px}.reco-group:first-child{margin-top:6px}
+.reco-ghead{display:flex;align-items:baseline;gap:8px}
+.reco-gtitle{font-size:16px;font-weight:700;color:var(--sw-ink,#222)}
+.reco-gsub{font-size:11.5px;color:var(--sw-secondary,#74766D)}
+.reco-tab{border:1px solid var(--sw-hairline,#E9EAE3);background:var(--sw-chip,#EEF2E0);color:var(--sw-entity,#6E8A2A);font:inherit;font-size:13.5px;font-weight:600;border-radius:999px;padding:8px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.reco-tab.on{background:var(--sw-primary,#6E8A2A);color:#fff;border-color:transparent}
+.reco-cover-ph{width:100%;aspect-ratio:1;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(145deg,#3B4228,#6E8A2A);color:#D9E27A;font-size:34px;border:1px solid var(--sw-hairline,#E9EAE3)}
+.reco-cover-ph span{font-size:12px;font-weight:700;color:#fff;opacity:.9}
+.reco-src{display:inline-block;font-size:10.5px;font-weight:700;color:var(--sw-entity,#6E8A2A);background:var(--sw-chip,#EEF2E0);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+.reco-row .rph{width:40px;height:40px;border-radius:9px;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#3B4228,#6E8A2A);color:#D9E27A;font-size:16px}
+
 </style>
 <script id="reco-script">
 (function(){
-  var DEFS=[
-    {id:'hot',name:'热歌榜',en:'Hot Chart',type:'playlist',pid:'3778678'},
-    {id:'new',name:'新歌榜',en:'New Chart',type:'playlist',pid:'3779629'},
-    {id:'rising',name:'飙升榜',en:'Rising Chart',type:'playlist',pid:'19723756'},
-    {id:'original',name:'原创榜',en:'Original Chart',type:'playlist',pid:'2884035'},
-    {id:'pop',name:'华语流行',en:'Mandopop',type:'search',kw:'华语流行'},
-    {id:'classic',name:'经典老歌',en:'Classics',type:'search',kw:'经典老歌'},
-    {id:'night',name:'夜晚治愈',en:'Night Healing',type:'search',kw:'治愈 夜晚'},
-    {id:'workout',name:'运动燃曲',en:'Workout',type:'search',kw:'运动 燃'}
+  var SOURCES=[
+    {id:'netease',name:'网易云',en:'NetEase'},
+    {id:'qq',name:'QQ音乐',en:'QQ Music'},
+    {id:'kuwo',name:'酷我',en:'Kuwo'},
+    {id:'joox',name:'JOOX',en:'JOOX'}
   ];
-  var CACHE_KEY='samoye-reco-v1';
-  var data={}; var current=null;
+  var THEMES=[
+    {id:'hot',name:'热歌榜',en:'Hot Chart',kw:'热歌'},
+    {id:'new',name:'新歌榜',en:'New Chart',kw:'新歌'},
+    {id:'pop',name:'华语流行',en:'Mandopop',kw:'华语流行'},
+    {id:'classic',name:'经典老歌',en:'Classics',kw:'经典老歌'},
+    {id:'night',name:'夜晚治愈',en:'Night Healing',kw:'治愈 夜晚'},
+    {id:'workout',name:'运动燃曲',en:'Workout',kw:'运动 燃'},
+    {id:'love',name:'情歌精选',en:'Love Songs',kw:'情歌'},
+    {id:'rock',name:'摇滚现场',en:'Rock',kw:'摇滚'}
+  ];
+  var NE_PLAYLISTS={hot:'3778678',new:'3779629'};
+  var CACHE_KEY='samoye-reco-v2';
+  var data={}, current=null, curSource='netease', loadedSrc={};
   function lang(){return (window.__samoyeLang||'zh')==='en'?'en':'zh';}
   function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function parseTracks(json){
+  function srcName(id){var f=SOURCES.filter(function(x){return x.id===id;})[0];return f?(lang()==='en'?f.en:f.name):id;}
+  function timeoutFetch(url){
+    return Promise.race([fetch(url).then(function(r){return r.json();}),
+      new Promise(function(_,rej){setTimeout(function(){rej(new Error('timeout'));},15000);})]);
+  }
+  function parseNetease(json){
     if(!Array.isArray(json))return[];
     var out=[],seen={};
     json.forEach(function(it){
@@ -8847,13 +8872,56 @@ footer{ color:var(--sw-secondary) !important; }
     });
     return out;
   }
-  function fetchDef(def){
-    var url=def.type==='playlist'
-      ?'https://api.qijieya.cn/meting/?server=netease&type=playlist&id='+def.pid
-      :'https://api.qijieya.cn/meting/?server=netease&type=search&id='+encodeURIComponent(def.kw)+'&limit=30';
-    return fetch(url).then(function(r){return r.json();}).then(function(j){
-      var tracks=parseTracks(j).slice(0,def.type==='playlist'?50:30);
-      return {tracks:tracks,cover:tracks.length?tracks[0].cover:null,total:Array.isArray(j)?j.length:tracks.length};
+  function fetchTheme(src,theme){
+    var kw=theme.kw, tracksP;
+    if(src==='netease'){
+      var url=NE_PLAYLISTS[theme.id]
+        ?'https://api.qijieya.cn/meting/?server=netease&type=playlist&id='+NE_PLAYLISTS[theme.id]
+        :'https://api.qijieya.cn/meting/?server=netease&type=search&id='+encodeURIComponent(kw)+'&limit=30';
+      tracksP=timeoutFetch(url).then(function(j){return parseNetease(j).slice(0,50);});
+    }else if(src==='qq'){
+      tracksP=timeoutFetch('https://tang.api.s01s.cn/music_open_api.php?msg='+encodeURIComponent(kw)+'&type=json').then(function(json){
+        var arr=Array.isArray(json)?json:(Array.isArray(json&&json.data)?json.data:[]);
+        var seen={},out=[];
+        arr.forEach(function(it,idx){
+          if(!it.song_mid||seen[it.song_mid])return; seen[it.song_mid]=1;
+          out.push({uid:'qq-'+it.song_mid,source:'qq',displayIndex:idx+1,keyword:kw,qqSearchKey:kw,qqIndex:idx+1,
+            qqId:it.song_mid,songid:it.song_mid,songMid:it.song_mid,title:it.song_title||'',artist:it.singer_name||'',album:'',
+            cover:null,audioUrl:null,lrcUrl:null,detailsLoaded:false,pay:it.pay||null});
+        });
+        return out.slice(0,30);
+      });
+    }else if(src==='kuwo'){
+      tracksP=timeoutFetch('https://oiapi.net/api/Kuwo?msg='+encodeURIComponent(kw)+'&page=1&limit=30').then(function(json){
+        var arr=(json&&json.data&&(json.data.items||json.data))||[];
+        if(!Array.isArray(arr))arr=[];
+        var seen={},out=[];
+        arr.forEach(function(it,idx){
+          var rid=(it.rid==null?'':String(it.rid)); if(!rid||seen[rid])return; seen[rid]=1;
+          out.push({uid:'kuwo-'+rid,source:'kuwo',displayIndex:idx+1,keyword:kw,songid:rid,
+            title:it.song||'',artist:it.singer||'',album:it.album||'',cover:it.picture||null,audioUrl:null,lrcUrl:null,detailsLoaded:false});
+        });
+        return out.slice(0,30);
+      });
+    }else{
+      var token=(window.__samoyeReco&&window.__samoyeReco.jooxToken)||'';
+      tracksP=timeoutFetch('https://apicx.asia/api/joox_music?msg='+encodeURIComponent(kw)+'&token='+encodeURIComponent(token)+'&br=4').then(function(json){
+        var songs=(json&&json.code===200&&json.data&&Array.isArray(json.data.songs))?json.data.songs:[];
+        var seen={},out=[];
+        songs.forEach(function(it,idx){
+          var mid=it.songmid||'', sid=it['歌曲ID']||mid||(idx+1), uid='joox-'+(mid||sid);
+          if(seen[uid])return; seen[uid]=1;
+          out.push({uid:uid,source:'joox',displayIndex:idx+1,keyword:kw,jooxIndex:idx+1,songid:sid,songMid:mid,
+            title:it['歌曲名称']||'',artist:it['歌手']||'',album:it['专辑']||'',cover:null,audioUrl:null,
+            lrc:it['歌词内容']||null,lrcUrl:null,detailsLoaded:false});
+        });
+        return out.slice(0,30);
+      });
+    }
+    return tracksP.then(function(tracks){
+      var cover=null;
+      for(var i=0;i<tracks.length;i++){if(tracks[i].cover){cover=tracks[i].cover;break;}}
+      return {tracks:tracks,cover:cover};
     });
   }
   function loadCache(){
@@ -8862,6 +8930,21 @@ footer{ color:var(--sw-secondary) !important; }
     return null;
   }
   function saveCache(){try{localStorage.setItem(CACHE_KEY,JSON.stringify({ts:Date.now(),data:data}));}catch(e){}}
+  function loadAllSources(){
+    var cached=loadCache();
+    if(cached){data=cached;SOURCES.forEach(function(x){loadedSrc[x.id]=true;});paintCards();return;}
+    paintCards();
+    SOURCES.forEach(function(src){
+      if(loadedSrc[src.id])return;
+      loadedSrc[src.id]=true;
+      Promise.all(THEMES.map(function(theme){
+        return fetchTheme(src.id,theme).then(function(r){
+          if(!data[src.id])data[src.id]={};
+          if(r.tracks.length)data[src.id][theme.id]=r;
+        }).catch(function(){});
+      })).then(function(){saveCache();paintCards();});
+    });
+  }
   function build(){
     var searchPanel=document.querySelector('.search-panel');
     if(!searchPanel||document.getElementById('reco-panel'))return;
@@ -8882,13 +8965,13 @@ footer{ color:var(--sw-secondary) !important; }
       +'</div>';
     document.body.appendChild(page);
     paintHead();
-    var loaded=false, savedScroll=0;
+    var savedScroll=0;
     function openPage(){
       savedScroll=window.scrollY||0;
       page.classList.add('open');
       document.documentElement.style.overflow='hidden';
       page.scrollTop=0;
-      if(!loaded){loaded=true;load();}
+      loadAllSources();
     }
     function closePage(){
       page.classList.remove('open');
@@ -8904,49 +8987,66 @@ footer{ color:var(--sw-secondary) !important; }
     var en=lang()==='en';
     var t=document.getElementById('reco-title'),s=document.getElementById('reco-sub'),l=document.getElementById('reco-loading'),pt=document.getElementById('reco-page-title'),ps=document.getElementById('reco-page-sub');
     if(t)t.textContent=en?'🎵 Recommended Playlists':'🎵 推荐歌单';
-    if(s)s.textContent=en?'NetEase charts · daily':'网易云榜单 · 每日更新';
+    if(s)s.textContent=en?'4 sources · daily':'四源榜单 · 每日更新';
     if(pt)pt.textContent=en?'Recommended Playlists':'推荐歌单';
-    if(ps)ps.textContent=en?'NetEase charts · updated daily':'网易云榜单 · 每日更新';
+    if(ps)ps.textContent=en?'NetEase / QQ / Kuwo / JOOX · updated daily':'网易云 / QQ音乐 / 酷我 / JOOX · 每日更新';
     if(l)l.textContent=en?'Loading…':'加载中…';
   }
-  function load(){
-    var cached=loadCache();
-    if(cached){data=cached;paintCards();return;}
-    Promise.all(DEFS.map(function(def){
-      return fetchDef(def).then(function(r){data[def.id]=r;}).catch(function(){});
-    })).then(function(){saveCache();paintCards();});
+  function coverHtml(d,src){
+    if(d.cover)return '<img class="reco-cover" loading="lazy" alt="" src="'+esc(d.cover)+'">';
+    return '<div class="reco-cover-ph">🎵<span>'+esc(srcName(src))+'</span></div>';
   }
   function paintCards(){
     var box=document.getElementById('reco-cards'); if(!box)return;
     var en=lang()==='en'; box.innerHTML='';
-    DEFS.forEach(function(def){
-      var d=data[def.id]; if(!d||!d.tracks.length)return;
-      var b=document.createElement('button'); b.className='reco-card'; b.type='button';
-      b.innerHTML='<img class="reco-cover" loading="lazy" alt="" src="'+esc(d.cover||'')+'">'
-        +'<div class="reco-name">'+esc(en?def.en:def.name)+'</div>'
-        +'<div class="reco-meta">'+d.tracks.length+(en?' tracks':' 首')+'</div>';
-      b.addEventListener('click',function(){openDetail(def);});
-      box.appendChild(b);
+    box.style.display='block';
+    SOURCES.forEach(function(src){
+      var srcData=data[src.id]||{};
+      var group=document.createElement('div'); group.className='reco-group';
+      group.innerHTML='<div class="reco-ghead"><span class="reco-gtitle">'+esc(en?src.en:src.name)+'</span>'
+        +'<span class="reco-gsub">'+(en?'charts & themes':'榜单 · 主题歌单')+'</span></div>';
+      var grid=document.createElement('div'); grid.className='reco-grid';
+      var count=0;
+      THEMES.forEach(function(theme){
+        var d=srcData[theme.id]; if(!d||!d.tracks.length)return;
+        count++;
+        var b=document.createElement('button'); b.className='reco-card'; b.type='button';
+        b.innerHTML=coverHtml(d,src.id)
+          +'<div class="reco-name">'+esc(en?theme.en:theme.name)+'<span class="reco-src">'+esc(srcName(src.id))+'</span></div>'
+          +'<div class="reco-meta">'+d.tracks.length+(en?' tracks':' 首')+'</div>';
+        b.addEventListener('click',function(){openDetail({src:src.id,theme:theme});});
+        grid.appendChild(b);
+      });
+      if(!count){
+        grid.innerHTML='<div class="reco-loading">'+(loadedSrc[src.id]&&data[src.id]!==undefined
+          ?(en?'This source is unavailable right now':'该源暂时拉不到')
+          :(en?'Loading…':'加载中…'))+'</div>';
+      }
+      group.appendChild(grid);
+      box.appendChild(group);
     });
-    if(!box.children.length)box.innerHTML='<div class="reco-loading">'+(en?'Failed to load, retry later':'加载失败，稍后再试')+'</div>';
   }
-  function openDetail(def,keep){
-    current=def;
-    var d=data[def.id]; if(!d)return;
+  function openDetail(sel,keep){
+    current=sel;
+    var d=(data[sel.src]||{})[sel.theme.id]; if(!d)return;
     var en=lang()==='en';
     var el=document.getElementById('reco-detail'); el.hidden=false;
     var rows=d.tracks.map(function(tr,i){
+      var thumb=tr.cover?'<img loading="lazy" alt="" src="'+esc(tr.cover)+'">':'<span class="rph">🎵</span>';
       return '<button type="button" class="reco-row" data-i="'+i+'"><span class="idx">'+(i+1)+'</span>'
-        +'<img loading="lazy" alt="" src="'+esc(tr.cover||'')+'"><span class="rt"><b>'+esc(tr.title)+'</b><span>'+esc(tr.artist)+'</span></span></button>';
+        +thumb+'<span class="rt"><b>'+esc(tr.title)+'</b><span>'+esc(tr.artist)+'</span></span></button>';
     }).join('');
-    el.innerHTML='<div class="reco-dhead"><img class="reco-dcover" alt="" src="'+esc(d.cover||'')+'">'
-      +'<div><div class="reco-dname">'+esc(en?def.en:def.name)+'</div><div class="reco-dmeta">'+d.tracks.length+(en?' tracks · NetEase':' 首 · 网易云')+'</div></div>'
+    var dcover=d.cover?'<img class="reco-dcover" alt="" src="'+esc(d.cover)+'">'
+      :'<div class="reco-dcover" style="display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#3B4228,#6E8A2A);color:#D9E27A;font-size:22px">🎵</div>';
+    el.innerHTML='<div class="reco-dhead">'+dcover
+      +'<div><div class="reco-dname">'+esc(en?sel.theme.en:sel.theme.name)+'<span class="reco-src">'+esc(srcName(sel.src))+'</span></div>'
+      +'<div class="reco-dmeta">'+d.tracks.length+(en?' tracks':' 首')+' · '+esc(srcName(sel.src))+'</div></div>'
       +'<div class="reco-actions"><button type="button" class="reco-btn" id="reco-playall">'+(en?'▶ Play all':'▶ 播放全部')+'</button>'
       +'<button type="button" class="reco-btn ghost" id="reco-save">'+(en?'Save to my playlists':'收藏到我的歌单')+'</button></div></div>'
       +'<div id="reco-tracks">'+rows+'</div>';
     el.querySelector('#reco-playall').addEventListener('click',function(){playAt(0);});
     el.querySelector('#reco-save').addEventListener('click',function(){
-      if(window.__samoyeReco)window.__samoyeReco.save(en?def.en:def.name,d.tracks);
+      if(window.__samoyeReco)window.__samoyeReco.save((en?sel.theme.en:sel.theme.name)+' · '+srcName(sel.src),d.tracks);
     });
     Array.prototype.forEach.call(el.querySelectorAll('.reco-row'),function(row){
       row.addEventListener('click',function(){playAt(parseInt(row.dataset.i,10));});
@@ -8955,7 +9055,7 @@ footer{ color:var(--sw-secondary) !important; }
   }
   function playAt(i){
     if(!current||!window.__samoyeReco)return;
-    window.__samoyeReco.play(data[current.id].tracks,i);
+    window.__samoyeReco.play(data[current.src][current.theme.id].tracks,i);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build);
   else build();

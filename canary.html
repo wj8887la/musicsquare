@@ -5390,10 +5390,10 @@
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
         +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title">点歌台</span><span class="pick-head-sub">四源搜索 · 点入一起听队列</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
         +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
-        +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span><span class="act-sub">一起听</span></button></div>'
+        +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span></button><button id="chat-send-song" type="button" aria-label="发卡到聊天室" title="发卡到聊天室"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="m10 12.5 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg><span class="act-label">发卡到聊天室</span></button></div>'
         +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
         +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
-        +   '<button id="chat-send-song" type="button" aria-label="分享当前歌曲到聊天室" title="分享当前歌曲到聊天室"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="m10 12.5 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg></button><button id="chat-send-btn">发送</button></div>'
+        +   '<button id="chat-send-btn">发送</button></div>'
         +   '<div id="chat-emoji-panel"></div><div id="chat-status"></div></div>'
         + '</div>';
       document.body.appendChild(overlay);
@@ -5916,7 +5916,7 @@
       function paintSongBtn(){
         var cur = state.currentTrack;
         sendSongBtn.disabled = !cur;
-        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '分享当前歌曲到聊天室';
+        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '发卡到聊天室';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
@@ -8913,6 +8913,32 @@ footer{ color:var(--sw-secondary) !important; }
 #chat-input-row #chat-send-song:disabled{ opacity:.38 !important; cursor:default; color:var(--sw-tertiary) !important; }
 #chat-input-row #chat-send-song:disabled:active{ transform:none; }
 @media (prefers-reduced-motion:reduce){ #chat-input-row #chat-send-song{ transition:none; } }
+
+/* ===== 点歌+发卡并排精致版 (2026-12-11 Abe: 点歌太大不够精致/发卡与点歌并排
+   原按键排/别把发卡移位) two equal refined pills, 39px ===== */
+#chat-song-row{ gap:8px; margin-bottom:8px; }
+#chat-song-row button{ height:39px; min-height:39px; gap:6px; flex:none; width:calc(50% - 4px); min-width:0; box-sizing:border-box; padding:0 8px; }
+#chat-song-row button svg{ width:15.5px; height:15.5px; }
+#chat-pick-btn{ flex:1; background:linear-gradient(120deg,#647E28,#7FA033 60%,#8FA83C);
+  box-shadow:0 3px 10px rgba(110,138,42,.26), inset 0 1px 0 rgba(255,255,255,.22); }
+#chat-pick-btn .act-label{ font-size:14px; font-weight:700; letter-spacing:.22em; margin-right:-.22em; }
+#chat-pick-btn.on{ background:linear-gradient(120deg,#4C631C,#68852A 60%,#7FA033); }
+#chat-song-row #chat-send-song{ flex:1; width:auto; min-width:0;
+  border:1px solid var(--sw-hairline) !important; background:var(--sw-well) !important;
+  color:var(--sw-text) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.35); }
+#chat-song-row #chat-send-song .act-label{ font-size:13.5px; font-weight:650; letter-spacing:.04em; }
+#chat-song-row #chat-send-song svg{ color:var(--sw-entity); }
+#chat-song-row #chat-send-song:disabled{ opacity:1 !important; cursor:default;
+  background:transparent !important; border:1px dashed var(--sw-hairline) !important;
+  color:var(--sw-tertiary) !important; box-shadow:none; }
+#chat-song-row #chat-send-song:disabled svg{ color:var(--sw-tertiary); }
+#chat-song-row #chat-send-song:disabled:active{ transform:none; }
+@media (prefers-color-scheme:dark){
+  #chat-pick-btn{ background:linear-gradient(120deg,#68852A,#7FA033 60%,#93A93E);
+    box-shadow:0 3px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.16); }
+  #chat-song-row #chat-send-song{ box-shadow:none; }
+}
+@media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
 </style>
 </body>
 </html>

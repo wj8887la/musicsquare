@@ -3162,7 +3162,7 @@
     // ===================== 各平台搜索 =====================
 
     // 网易云搜索：qijieya meting search
-    async function searchNetease(kw, page, num){
+    async function searchNetease(kw, page, num, gen){
       const requestLimit=Math.max(1,page||1)*Math.max(1,num||10);
       const url=`https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(kw)}&limit=${encodeURIComponent(requestLimit)}&server=netease`;
       let added=0;
@@ -3183,6 +3183,7 @@
         if(!Array.isArray(json))return 0;
 
         json.forEach((it, idx)=>{
+          if(gen!==undefined&&gen!==state.searchGen)return;
           const songId = pickQueryParam(it.url, 'id') || `${kw}-${idx+1}`;
           const uid=`netease-${songId}`;
           if(state.trackMap.has(uid))return;
@@ -3218,7 +3219,7 @@
 
     // 歌词搜索（v35）：只记得歌词时用。网易云歌词全文检索（type 1006）经
     // mv-relay 的 weapi 通道，结果并入搜索结果（按 songid 去重）。
-    async function searchLyrics(kw){
+    async function searchLyrics(kw, gen){
       try{
         const res=await fetch('https://mv.samoye.bond/lrc/search',{
           method:'POST', headers:{'Content-Type':'application/json'},
@@ -3228,6 +3229,7 @@
         if(!json||json.code!==200||!Array.isArray(json.list))return 0;
         let added=0;
         json.list.forEach((it,idx)=>{
+          if(gen!==undefined&&gen!==state.searchGen)return;
           if(!it.id)return;
           const uid=`netease-${it.id}`;
           if(state.trackMap.has(uid))return;
@@ -3247,7 +3249,7 @@
     }
 
     // QQ 搜索：使用 tang 的 QQ 音乐搜索 API（只拿列表，不拿 url）
-    async function searchQQ(kw, limit) {
+    async function searchQQ(kw, limit, gen) {
     // 新接口：返回直接是数组（或有些情况下可能包一层 data，下面做了兼容）
     const url =
         `https://tang.api.s01s.cn/music_open_api.php` +
@@ -3268,6 +3270,7 @@
         const list = data.slice(0, limit || data.length);
 
         list.forEach((it, idx) => {
+        if(gen!==undefined&&gen!==state.searchGen)return;
         // 新接口里唯一标识是 song_mid
         const mid = it.song_mid;
         if (!mid) return;
@@ -3329,7 +3332,7 @@
     }
 
     // 酷我搜索：OIAPI
-    async function searchKuwo(kw, limit){
+    async function searchKuwo(kw, limit, gen){
       const url=`https://oiapi.net/api/Kuwo?msg=${encodeURIComponent(kw)}&page=1&limit=${encodeURIComponent(limit)}`;
       let added=0;
       try{
@@ -3339,6 +3342,7 @@
         if(!data.length) return 0;
 
         data.forEach((it, idx)=>{
+          if(gen!==undefined&&gen!==state.searchGen)return;
           const rid=(it.rid ?? '').toString();
           if(!rid)return;
 
@@ -3379,7 +3383,7 @@
     const JOOX_BR = 4;
 
     // JOOX 搜索
-    async function searchJoox(kw, limit){
+    async function searchJoox(kw, limit, gen){
       const url=`https://apicx.asia/api/joox_music?msg=${encodeURIComponent(kw)}&token=${encodeURIComponent(JOOX_TOKEN)}&br=${encodeURIComponent(JOOX_BR)}`;
       let added=0;
       try{
@@ -3387,6 +3391,7 @@
         const json=await res.json();
         const songs=json && json.code===200 && json.data && Array.isArray(json.data.songs) ? json.data.songs : [];
         songs.slice(0, limit || songs.length).forEach((it, idx)=>{
+          if(gen!==undefined&&gen!==state.searchGen)return;
           const songMid=it.songmid || '';
           const songId=it['歌曲ID'] || songMid || (idx+1);
           const uid=`joox-${songMid || songId}`;
@@ -3426,10 +3431,27 @@
 
     // ===================== 聚合搜索 =====================
 
+    // Coalesce per-source progressive renders: four sources finishing in a
+    // burst used to rebuild both result lists four times (plus a final one),
+    // replaying row animations and collapsing scroll height each time.
+    let searchRenderTimer=0;
+    function renderSearchLists(){
+      renderMiniSearchList();
+      const tab=document.querySelector('.playlist-tab.active')?.dataset.tab||'results';
+      if(tab==='results') renderPlaylistList();
+      if(dom.searchCount) dom.searchCount.textContent=state.searchResults.length.toString();
+    }
+    function scheduleSearchRender(){
+      if(searchRenderTimer) return;
+      searchRenderTimer=setTimeout(()=>{ searchRenderTimer=0; renderSearchLists(); },90);
+    }
+
     async function searchAllSources(reset){
       if(!state.searchKeyword){showToast(t('toastNeedKeyword'));return;}
+      if(state.searchInProgress && !reset) return;
       const enabled=Object.keys(state.enabledSources).filter(k=>state.enabledSources[k]);
       if(!enabled.length){showToast(t('searchStatusNoSource'));return;}
+      const gen=reset ? (state.searchGen=(state.searchGen||0)+1) : (state.searchGen||0);
       state.searchInProgress=true;
       document.body.classList.add('is-searching');
       dom.searchStatus.textContent=t('searchStatusSearching');
@@ -3448,20 +3470,21 @@
       const tasks=[];
       for(const s of enabled){
         const limit=state.perSourceCurrentLimit[s]||state.perSourceLimit;
-        if(s==='netease')tasks.push(searchNetease(kw, state.perSourcePage.netease || 1, state.perSourceLimit));
-        if(s==='qq')tasks.push(searchQQ(kw,limit));
-        if(s==='kuwo')tasks.push(searchKuwo(kw,limit));
-        if(s==='joox')tasks.push(searchJoox(kw,limit));
+        if(s==='netease')tasks.push(searchNetease(kw, state.perSourcePage.netease || 1, state.perSourceLimit, gen));
+        if(s==='qq')tasks.push(searchQQ(kw,limit,gen));
+        if(s==='kuwo')tasks.push(searchKuwo(kw,limit,gen));
+        if(s==='joox')tasks.push(searchJoox(kw,limit,gen));
       }
       tasks.forEach(tp=>Promise.resolve(tp).then(()=>{
-        if(state.searchInProgress){
-          try{ renderMiniSearchList(); renderPlaylistList(); dom.searchCount.textContent=state.searchResults.length.toString(); }catch(e){}
+        if(state.searchInProgress && gen===state.searchGen){
+          try{ scheduleSearchRender(); }catch(e){}
         }
       },()=>{}));
       const lrcPromise=(reset&&enabled.includes('netease')&&kw.trim().length>=2)
-        ? searchLyrics(kw).catch(()=>0) : Promise.resolve(0);
+        ? searchLyrics(kw, gen).catch(()=>0) : Promise.resolve(0);
       let added=0;
       const [settled, lrcAdded]=await Promise.all([Promise.allSettled(tasks), lrcPromise]);
+      if(gen!==state.searchGen) return; // superseded by a newer search
       added+=(lrcAdded||0);
       const failedNames=[];
       settled.forEach((r,i)=>{
@@ -3477,8 +3500,8 @@
         ? (state.language==='en' ? 'No results. Try a lyric line or a shorter keyword.' : '没找到结果，试试输入一句歌词或更短的关键词')
         : t('searchStatusDone');
       dom.searchCount.textContent=state.searchResults.length.toString();
-      renderMiniSearchList();
-      renderPlaylistList();
+      if(searchRenderTimer){ clearTimeout(searchRenderTimer); searchRenderTimer=0; }
+      renderSearchLists();
       if(!state.currentTrack && state.searchResults.length){
         playFromList('results',0);
       }
@@ -4299,43 +4322,64 @@
 
     // ===================== 搜索结果 / 播放列表渲染 =====================
 
+    // Keyed row reuse: progressive search renders used to innerHTML='' both
+    // lists per source, destroying scroll position and replaying entrance
+    // animations. Rows are now built once per uid and moved into place.
+    function buildMiniRow(track){
+      const item=document.createElement('div');
+      item.className='search-mini-item ripple-target';
+      const meta=document.createElement('div');
+      meta.className='mini-meta-main';
+      const tt=document.createElement('div');
+      tt.className='mini-title'; tt.textContent=track.title||'Unknown';
+      const ar=document.createElement('div');
+      ar.className='mini-artist'; ar.textContent=track.artist||'';
+      meta.appendChild(tt);meta.appendChild(ar);
+      const right=document.createElement('div');
+      right.className='mini-right';
+      const badge=document.createElement('div');
+      badge.className='mini-badge';
+      const src=document.createElement('div');
+      src.className='mini-source';
+      const dot=document.createElement('span');
+      dot.className='source-dot '+track.source;
+      const key=track.source==='netease'?'sourceNetease':
+               track.source==='qq'?'sourceQQ':
+               track.source==='joox'?'sourceJoox':'sourceKuwo';
+      const txt=document.createElement('span');
+      txt.textContent=t(key);
+      src.appendChild(dot);src.appendChild(txt);
+      right.appendChild(badge);right.appendChild(src);
+      item.appendChild(meta);item.appendChild(right);
+      item._badge=badge;
+      item.addEventListener('click',()=>{
+        const visible=getInterleavedSearchList();
+        const idx=visible.findIndex(x=>x.uid===item._track.uid);
+        playFromList('results',idx);
+      });
+      return item;
+    }
+
     function renderMiniSearchList(){
       const wrap=dom.searchMiniList;
-      wrap.innerHTML='';
       const out=getInterleavedSearchList();
-      out.forEach((track,i)=>{
-        const item=document.createElement('div');
-        item.className='search-mini-item ripple-target';
-        item.style.setProperty('--i', Math.min(i,14));
-        const meta=document.createElement('div');
-        meta.className='mini-meta-main';
-        const tt=document.createElement('div');
-        tt.className='mini-title'; tt.textContent=track.title||'Unknown';
-        const ar=document.createElement('div');
-        ar.className='mini-artist'; ar.textContent=track.artist||'';
-        meta.appendChild(tt);meta.appendChild(ar);
-        const right=document.createElement('div');
-        right.className='mini-right';
-        const badge=document.createElement('div');
-        badge.className='mini-badge'; badge.textContent='#'+(i+1);
-        const src=document.createElement('div');
-        src.className='mini-source';
-        const dot=document.createElement('span');
-        dot.className='source-dot '+track.source;
-        const key=track.source==='netease'?'sourceNetease':
-                 track.source==='qq'?'sourceQQ':
-                 track.source==='joox'?'sourceJoox':'sourceKuwo';
-        const txt=document.createElement('span');
-        txt.textContent=t(key);
-        src.appendChild(dot);src.appendChild(txt);
-        right.appendChild(badge);right.appendChild(src);
-        item.appendChild(meta);item.appendChild(right);
-        item.addEventListener('click',()=>{
-          const visible=getInterleavedSearchList();
-          const idx=visible.findIndex(x=>x.uid===track.uid);
-          playFromList('results',idx);
-        });
-        wrap.appendChild(item);
+      const old=wrap._rowMap||new Map();
+      const next=new Map();
+      const items=out.map((track,i)=>{
+        let item=old.get(track.uid);
+        if(!item) item=buildMiniRow(track);
+        item._track=track;
+        const label='#'+(i+1);
+        if(item._badge.textContent!==label) item._badge.textContent=label;
+        next.set(track.uid,item);
+        return item;
+      });
+      old.forEach((el,uid)=>{ if(!next.has(uid)) el.remove(); });
+      wrap._rowMap=next;
+      // Only move rows that are actually out of place.
+      items.forEach((item,i)=>{
+        const ref=wrap.children[i];
+        if(ref!==item) wrap.insertBefore(item, ref||null);
       });
     }
 
@@ -4372,17 +4416,110 @@
       updateRowPlayIcons();
     }
 
+    let rowIconSig='';
     function updateRowPlayIcons(){
       const curUid=state.currentTrack?state.currentTrack.uid:null;
-      document.querySelectorAll('#playlist-list .row-play-btn').forEach(btn=>{
-        btn.innerHTML=(curUid&&btn.dataset.uid===curUid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
-      });
+      const sig=(curUid||'')+'|'+(state.isPlaying?'1':'0');
+      if(sig!==rowIconSig){
+        rowIconSig=sig;
+        document.querySelectorAll('#playlist-list .row-play-btn').forEach(btn=>{
+          const icon=(curUid&&btn.dataset.uid===curUid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
+          const row=btn.closest('.track-item');
+          if(row&&row._icon===icon) return;
+          if(row) row._icon=icon;
+          btn.innerHTML=icon;
+        });
+      }
       updateNextHint();
+    }
+
+    function buildTrackRow(track, activeTab){
+      const item=document.createElement('div');
+      item.className='track-item ripple-target';
+      const index=document.createElement('div');
+      index.className='track-index';
+      const meta=document.createElement('div');
+      const title=document.createElement('div');
+      title.className='track-meta-title'; title.textContent=track.title||'Unknown';
+      const sub=document.createElement('div');
+      sub.className='track-meta-sub';
+      const aSpan=document.createElement('span'); aSpan.textContent=track.artist||'';
+      const sSpan=document.createElement('span');
+      const dot=document.createElement('span'); dot.className='source-dot '+track.source;
+      const key=track.source==='netease'?'sourceNetease':
+               track.source==='qq'?'sourceQQ':
+               track.source==='joox'?'sourceJoox':'sourceKuwo';
+      const txt=document.createElement('span'); txt.textContent=t(key);
+      sSpan.appendChild(dot);sSpan.appendChild(txt);
+      sub.appendChild(aSpan);sub.appendChild(sSpan);
+      meta.appendChild(title);meta.appendChild(sub);
+
+      const act=document.createElement('div');
+      act.className='track-actions';
+      const pBtn=document.createElement('button');
+      pBtn.className='btn btn-secondary btn-icon ripple-target row-play-btn'; pBtn.dataset.uid=track.uid;
+      pBtn.setAttribute('aria-label', state.language==='en'?'Play':'播放');
+      const fBtn=document.createElement('button');
+      fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.innerHTML=ICON_HEART;
+      fBtn.setAttribute('aria-label', state.language==='en'?'Favorite':'收藏');
+      const nBtn=document.createElement('button');
+      nBtn.className='btn btn-secondary btn-icon ripple-target row-next-btn';
+      nBtn.title=state.language==='en'?'Play next':'下一曲播放';
+      nBtn.setAttribute('aria-label', nBtn.title);
+      nBtn.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 5.8v12.4L17 12z" fill="currentColor"/><path d="M18.6 5.4v13.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+      nBtn.addEventListener('click',ev=>{ ev.stopPropagation(); queueNextTrack(item._track); });
+      const removeBtn=document.createElement('button');
+      removeBtn.className='btn btn-ghost btn-icon ripple-target';
+      removeBtn.textContent='\u00d7';
+      removeBtn.title=t('removeFromPlaylist');
+
+      pBtn.addEventListener('click',ev=>{
+        ev.stopPropagation();
+        const track=item._track;
+        if(state.currentTrack&&state.currentTrack.uid===track.uid){ togglePlayPause(); return; }
+        if(activeTab==='results'){
+          const visible=getInterleavedSearchList();
+          const i=visible.findIndex(x=>x.uid===track.uid);
+          playFromList('results',i);
+        }else if(activeTab==='favorites'){
+          const i=state.favorites.findIndex(x=>x.uid===track.uid);
+          playFromList('favorites',i);
+        }else{
+          const plId=dom.playlistSelect.value;
+          const pl=state.playlists.find(p=>p.id===plId);
+          const i=pl?pl.tracks.findIndex(x=>x.uid===track.uid):-1;
+          playFromList('playlist',i,plId);
+        }
+      });
+      fBtn.addEventListener('click',ev=>{
+        ev.stopPropagation();
+        const track=item._track;
+        const i=state.favorites.findIndex(x=>x.uid===track.uid);
+        if(i>=0){state.favorites.splice(i,1);showToast(t('toastRemovedFavorite'));}
+        else{state.favorites.push(track);showToast(t('toastAddedFavorite'));}
+        saveLibraryToStorage();
+        updateMainFavButton();
+        // In-place update instead of a full list rebuild (which reset
+        // scroll and replayed animations on every favorite tap).
+        if(activeTab==='favorites') renderPlaylistList();
+        else fBtn.classList.toggle('btn-fav-active', i<0);
+      });
+      removeBtn.addEventListener('click',ev=>{
+        ev.stopPropagation();
+        removeTrackFromCurrentPlaylist(item._track.uid);
+      });
+      act.appendChild(pBtn);
+      act.appendChild(nBtn);
+      act.appendChild(fBtn);
+      if(activeTab==='playlists') act.appendChild(removeBtn);
+      item.appendChild(index);item.appendChild(meta);item.appendChild(act);
+      item.addEventListener('click',()=>pBtn.click());
+      item._index=index; item._pBtn=pBtn; item._fBtn=fBtn;
+      return item;
     }
 
     function renderPlaylistList(){
       const wrap=dom.playlistList;
-      wrap.innerHTML='';
       const activeTab=document.querySelector('.playlist-tab.active')?.dataset.tab||'results';
       let list=[];
       if(activeTab==='results'){
@@ -4398,6 +4535,7 @@
         dom.playlistSelectRow.style.display='flex';
         renderPlaylistOptions();
         if(!state.playlists.length){
+          wrap._rowMap=new Map(); wrap.textContent='';
           updatePlaylistInfoLabel();
           return;
         }
@@ -4408,91 +4546,33 @@
       }
       updatePlaylistInfoLabel();
 
+      const old=wrap._rowMap||new Map();
+      const next=new Map();
+      const seenCount=new Map();
+      const items=[];
+      const curUid=state.currentTrack?state.currentTrack.uid:null;
       list.forEach((track,idx)=>{
-        const item=document.createElement('div');
-        item.className='track-item ripple-target';
-        if(state.currentTrack && state.currentTrack.uid===track.uid) item.classList.add('playing');
-
-        const index=document.createElement('div');
-        index.className='track-index'; index.textContent=idx+1;
-
-        const meta=document.createElement('div');
-        const title=document.createElement('div');
-        title.className='track-meta-title'; title.textContent=track.title||'Unknown';
-        const sub=document.createElement('div');
-        sub.className='track-meta-sub';
-        const aSpan=document.createElement('span'); aSpan.textContent=track.artist||'';
-        const sSpan=document.createElement('span');
-        const dot=document.createElement('span'); dot.className='source-dot '+track.source;
-        const key=track.source==='netease'?'sourceNetease':
-                 track.source==='qq'?'sourceQQ':
-                 track.source==='joox'?'sourceJoox':'sourceKuwo';
-        const txt=document.createElement('span'); txt.textContent=t(key);
-        sSpan.appendChild(dot);sSpan.appendChild(txt);
-        sub.appendChild(aSpan);sub.appendChild(sSpan);
-        meta.appendChild(title);meta.appendChild(sub);
-
-        const act=document.createElement('div');
-        act.className='track-actions';
-        const pBtn=document.createElement('button');
-        pBtn.className='btn btn-secondary btn-icon ripple-target row-play-btn'; pBtn.dataset.uid=track.uid;
-        pBtn.innerHTML=(state.currentTrack&&state.currentTrack.uid===track.uid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
-        const fBtn=document.createElement('button');
-        fBtn.className='btn btn-secondary btn-icon ripple-target'; fBtn.innerHTML=ICON_HEART;
-        if(isFavorite(track)) fBtn.classList.add('btn-fav-active');
-        const nBtn=document.createElement('button');
-        nBtn.className='btn btn-secondary btn-icon ripple-target row-next-btn';
-        nBtn.title=state.language==='en'?'Play next':'下一曲播放';
-        nBtn.innerHTML='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M7 5.8v12.4L17 12z" fill="currentColor"/><path d="M18.6 5.4v13.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
-        nBtn.addEventListener('click',ev=>{ ev.stopPropagation(); queueNextTrack(track); });
-        const removeBtn=document.createElement('button');
-        removeBtn.className='btn btn-ghost btn-icon ripple-target';
-        removeBtn.textContent='×';
-        removeBtn.title=t('removeFromPlaylist');
-
-        pBtn.addEventListener('click',ev=>{
-          ev.stopPropagation();
-          if(state.currentTrack&&state.currentTrack.uid===track.uid){ togglePlayPause(); return; }
-          if(activeTab==='results'){
-            const visible=getInterleavedSearchList();
-            const i=visible.findIndex(x=>x.uid===track.uid);
-            playFromList('results',i);
-          }else if(activeTab==='favorites'){
-            const i=state.favorites.findIndex(x=>x.uid===track.uid);
-            playFromList('favorites',i);
-          }else{
-            const plId=dom.playlistSelect.value;
-            const pl=state.playlists.find(p=>p.id===plId);
-            const i=pl?pl.tracks.findIndex(x=>x.uid===track.uid):-1;
-            playFromList('playlist',i,plId);
-          }
-        });
-        fBtn.addEventListener('click',ev=>{
-          ev.stopPropagation();
-          const i=state.favorites.findIndex(x=>x.uid===track.uid);
-          if(i>=0){state.favorites.splice(i,1);showToast(t('toastRemovedFavorite'));}
-          else{state.favorites.push(track);showToast(t('toastAddedFavorite'));}
-          saveLibraryToStorage();
-          renderPlaylistList();
-          updateMainFavButton();
-        });
-        removeBtn.addEventListener('click',ev=>{
-          ev.stopPropagation();
-          removeTrackFromCurrentPlaylist(track.uid);
-        });
-        act.appendChild(pBtn);
-        act.appendChild(nBtn);
-        act.appendChild(fBtn);
-        if(activeTab==='playlists') act.appendChild(removeBtn);
-        item.appendChild(index);item.appendChild(meta);item.appendChild(act);
-        item.addEventListener('click',()=>pBtn.click());
-        wrap.appendChild(item);
+        const base=activeTab+'|'+track.uid;
+        const occ=seenCount.get(base)||0; seenCount.set(base,occ+1);
+        const key=occ?base+'#'+occ:base;
+        let item=old.get(key);
+        if(!item) item=buildTrackRow(track, activeTab);
+        item._track=track;
+        const num=String(idx+1);
+        if(item._index.textContent!==num) item._index.textContent=num;
+        item.classList.toggle('playing', !!curUid && curUid===track.uid);
+        item._fBtn.classList.toggle('btn-fav-active', isFavorite(track));
+        const icon=(curUid&&curUid===track.uid&&state.isPlaying)?ICON_PAUSE:ICON_PLAY;
+        if(item._icon!==icon){ item._icon=icon; item._pBtn.innerHTML=icon; }
+        next.set(key,item);
+        items.push(item);
       });
-
-      // Do not auto-scroll the right playlist after every re-render.
-      // Re-rendering can happen when favoriting/unfavoriting a track; forcing
-      // the active track into view at that moment may push the playlist header
-      // and controls out of the visible area in some layouts.
+      old.forEach((el,key)=>{ if(!next.has(key)) el.remove(); });
+      wrap._rowMap=next;
+      items.forEach((item,i)=>{
+        const ref=wrap.children[i];
+        if(ref!==item) wrap.insertBefore(item, ref||null);
+      });
     }
 
     // ===================== 歌单弹窗 =====================
@@ -5054,6 +5134,7 @@
       });
 
       dom.loadMoreBtn.addEventListener('click',()=>{
+        if(state.searchInProgress) return;
         const enabled=Object.keys(state.enabledSources).filter(k=>state.enabledSources[k]);
         if(!enabled.length){showToast(t('searchStatusNoSource'));return;}
 
@@ -5069,21 +5150,29 @@
         searchAllSources(false);
       });
 
+      let miniScrollTick=false;
       dom.searchMiniList.addEventListener('scroll',()=>{
-        if(!canAutoLoadMore())return;
-        if(dom.searchMiniList.scrollTop + dom.searchMiniList.clientHeight >= dom.searchMiniList.scrollHeight-10){
-          requestMoreResults();
-        }
-      });
+        if(miniScrollTick) return; miniScrollTick=true;
+        requestAnimationFrame(()=>{ miniScrollTick=false;
+          if(!canAutoLoadMore())return;
+          if(dom.searchMiniList.scrollTop + dom.searchMiniList.clientHeight >= dom.searchMiniList.scrollHeight-320){
+            requestMoreResults();
+          }
+        });
+      },{passive:true});
 
+      let plScrollTick=false;
       dom.playlistMain.addEventListener('scroll',()=>{
-        const activeTab=document.querySelector('.playlist-tab.active')?.dataset.tab||'results';
-        if(activeTab!=='results')return;
-        if(!canAutoLoadMore())return;
-        if(dom.playlistMain.scrollTop + dom.playlistMain.clientHeight >= dom.playlistMain.scrollHeight-10){
-          requestMoreResults();
-        }
-      });
+        if(plScrollTick) return; plScrollTick=true;
+        requestAnimationFrame(()=>{ plScrollTick=false;
+          const activeTab=document.querySelector('.playlist-tab.active')?.dataset.tab||'results';
+          if(activeTab!=='results')return;
+          if(!canAutoLoadMore())return;
+          if(dom.playlistMain.scrollTop + dom.playlistMain.clientHeight >= dom.playlistMain.scrollHeight-320){
+            requestMoreResults();
+          }
+        });
+      },{passive:true});
 
       dom.playBtn.addEventListener('click',togglePlayPause);
       dom.prevBtn.addEventListener('click',()=>playNext('prev'));
@@ -7539,9 +7628,11 @@ body{ -webkit-tap-highlight-color:transparent; }
   var list=document.getElementById('search-mini-list'); if(!list) return;
   var last=0;
   list.addEventListener('scroll',function(){
-    if(list.scrollTop+list.clientHeight>=list.scrollHeight-260){
-      var now=Date.now(); if(now-last<1200) return;
+    if(list.scrollTop+list.clientHeight>=list.scrollHeight-320){
+      var now=Date.now(); if(now-last<1500) return;
       if(!list.children.length) return;
+      var st=document.getElementById('search-status');
+      if(st&&/搜索中|正在搜索|searching/i.test(st.textContent||'')) return;
       var b=document.getElementById('load-more-btn'); if(!b) return;
       last=now; b.click();
     }
@@ -7551,12 +7642,17 @@ body{ -webkit-tap-highlight-color:transparent; }
   // Distance is judged at pointerup as well as during move, so a flick that ends far
   // from where it started is suppressed even when no move events were delivered.
   var SEL='.search-results-mini,.playlist-list,.lyrics-container,#lyrics-full';
-  var sx=0, sy=0, moved=false, armed=false;
-  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; armed=true; } },true);
-  document.addEventListener('pointermove',function(e){ if(armed&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)) moved=true; },true);
-  document.addEventListener('pointerup',function(e){ if(armed&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)) moved=true; },true);
-  document.addEventListener('pointercancel',function(){ armed=false; moved=false; },true);
-  document.addEventListener('click',function(e){ if(armed&&moved&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); } if(e.target.closest(SEL)){ armed=false; moved=false; } },true);
+  var sx=0, sy=0, moved=false, armed=false, stopTap=false, lastScrollAt=0;
+  // Momentum-stop guard: tapping a still-gliding list to halt it must not
+  // play the row under the finger. If the list scrolled within 160ms
+  // before this press began, the press is a brake, not a selection.
+  document.addEventListener('scroll',function(){ lastScrollAt=performance.now(); },true);
+  window.addEventListener('scroll',function(){ lastScrollAt=performance.now(); },{passive:true});
+  document.addEventListener('pointerdown',function(e){ if(e.target.closest(SEL)){ sx=e.clientX; sy=e.clientY; moved=false; armed=true; stopTap=(performance.now()-lastScrollAt<160); } },true);
+  document.addEventListener('pointermove',function(e){ if(armed&&(Math.abs(e.clientX-sx)>8||Math.abs(e.clientY-sy)>8)) moved=true; },true);
+  document.addEventListener('pointerup',function(e){ if(armed&&(Math.abs(e.clientX-sx)>8||Math.abs(e.clientY-sy)>8)) moved=true; },true);
+  document.addEventListener('pointercancel',function(){ armed=false; moved=false; stopTap=false; },true);
+  document.addEventListener('click',function(e){ if(armed&&(moved||stopTap)&&e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); } if(e.target.closest(SEL)){ armed=false; moved=false; stopTap=false; } },true);
 
   // after a fresh search: jump straight to the results; zero results flash the stats line once.
   // iOS Safari scrolls back to the focused input when the keyboard closes, so the jump
@@ -7566,16 +7662,19 @@ body{ -webkit-tap-highlight-color:transparent; }
   var sBtn=document.getElementById('search-btn'); if(sBtn){ sBtn.addEventListener('click',armJump); sBtn.addEventListener('pointerdown',armJump); }
   var sIn=document.getElementById('search-input'); if(sIn) sIn.addEventListener('keydown',function(e){ if(e.key==='Enter') armJump(); });
   document.addEventListener('pointerdown',function(){ if(wantJump) jumpUserTouched=true; },true);
+  var jumping=false;
   function jumpToResults(){
+    if(jumping) return;
     if(!wantJump||jumpUserTouched){ wantJump=false; return; }
+    jumping=true;
     var tries=0;
     var iv=setInterval(function(){
       tries++;
-      if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; return; }
+      if(!wantJump||jumpUserTouched){ clearInterval(iv); wantJump=false; jumping=false; return; }
       list.scrollIntoView({behavior:tries>1?'auto':'smooth',block:'start'});
       var top=list.getBoundingClientRect().top;
-      if((top>-80&&top<260)||tries>8){ clearInterval(iv); wantJump=false; }
-    },180);
+      if((top>-80&&top<260)||tries>5){ clearInterval(iv); wantJump=false; jumping=false; }
+    },220);
   }
   new MutationObserver(function(){
     if(!wantJump) return;
@@ -7703,14 +7802,22 @@ header{ background:rgba(28,28,30,0.78) !important; backdrop-filter:blur(24px) sa
     var items=[].slice.call(list.querySelectorAll('.search-mini-item'));
     if(!items.length) return;
     var matched=items.map(function(it){
-      var meta=it.querySelector('.mini-meta-main')||it;
-      return norm(meta.textContent).indexOf(q)>=0;
+      if(it._normText===undefined){ var meta=it.querySelector('.mini-meta-main')||it; it._normText=norm(meta.textContent); }
+      return it._normText.indexOf(q)>=0;
     });
     if(matched.indexOf(true)<0) return; // nothing matches: leave the list untouched
     items.forEach(function(it,i){ it.style.display=matched[i]?'':'none'; });
   }
-  new MutationObserver(function(){ apply(); }).observe(list,{childList:true});
-  if(input) input.addEventListener('input',function(){ [].forEach.call(list.querySelectorAll('.search-mini-item'),function(it){ it.style.display=''; }); });
+  var relTick=false, relSig='';
+  function applySoon(){
+    if(relTick) return; relTick=true;
+    requestAnimationFrame(function(){ relTick=false;
+      var sig=(input?input.value:'')+'|'+list.children.length;
+      if(sig===relSig) return; relSig=sig; apply();
+    });
+  }
+  new MutationObserver(applySoon).observe(list,{childList:true});
+  if(input) input.addEventListener('input',function(){ relSig=''; [].forEach.call(list.querySelectorAll('.search-mini-item'),function(it){ it.style.display=''; }); });
 })();
 </script>
 <style id="matcha-theme">
@@ -8542,6 +8649,22 @@ footer{ color:var(--sw-secondary) !important; }
 @media (prefers-color-scheme:dark){
   #chat-song-row #chat-send-song{ background:linear-gradient(120deg,#68852A,#7FA033 60%,#93A93E) !important;
     box-shadow:0 3px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.16); }
+}
+
+/* ===== 搜索列表流畅+防误触 (2026-12-11 Abe: 搜索列表卡顿/容易误触) =====
+   Rows: no entrance animation replay, fixed intrinsic size matching the
+   measured phone row height (mini 59 / track 65) so content-visibility
+   does not resize rows mid-scroll, pan-y so vertical scroll wins over
+   tap, no :active scale transform while pressing during a scroll. */
+.search-mini-item,.track-item{ animation:none !important; touch-action:pan-y !important; }
+.search-mini-item{ min-height:59px; contain-intrinsic-size:auto 59px !important; }
+#playlist-list .track-item{ min-height:65px; contain-intrinsic-size:auto 65px !important; }
+#playlist-list .track-item:active{ transform:none !important; }
+#playlist-list .track-actions{ gap:8px !important; }
+#playlist-list .track-actions .btn-icon{ width:38px !important; height:40px !important; min-width:38px !important; min-height:40px !important; }
+.search-results-mini,.playlist-list{ overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+@media (max-width:900px){
+  .search-mini-item{ padding-top:9px !important; padding-bottom:9px !important; }
 }
 </style>
 </body>

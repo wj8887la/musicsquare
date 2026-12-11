@@ -5531,7 +5531,6 @@
         membersEl.textContent = '';
         if (!members.length) { membersEl.textContent = '暂无成员'; return; }
         members.forEach(function(m){
-          if (m.avatar) avatarMap[m.uid] = m.avatar; else if (m.uid !== uid) delete avatarMap[m.uid];
           var wrap = document.createElement('span'); wrap.className = 'm-member' + (m.uid === uid ? ' me' : '');
           var av = document.createElement('span'); av.className = 'm-ava';
           paintAvatarEl(av, m.uid, m.nick, m.color);
@@ -5619,7 +5618,7 @@
         row.className = 'chat-msg' + (m.uid === uid ? ' mine' : '');
         if (m.seq) row.dataset.seq = m.seq;
         row.dataset.uid = m.uid || ''; row.dataset.nick = m.nick || '';
-        if (m.avatar) avatarMap[m.uid] = m.avatar;
+        if (m.avatar && m.uid !== uid) avatarMap[m.uid] = m.avatar;
         var ava = document.createElement('div'); ava.className = 'chat-ava';
         ava.dataset.uid = m.uid || ''; ava.dataset.nick = m.nick || ''; ava.dataset.color = m.color || '#86a878';
         paintAvatarEl(ava, m.uid, m.nick, m.color);
@@ -5807,7 +5806,9 @@
             else if (m.t === 'sync_queued') { showToast('已加入一起听队列，第 ' + m.position + ' 首'); }
             else if (m.t === 'sync_pong') { onSyncPong(m); }
             else if (m.t === 'msg') { renderMsg(m); }
-            else if (m.t === 'presence') { members = m.members || []; paintOnline(); paintMembers(); }
+            else if (m.t === 'presence') { members = m.members || [];
+              members.forEach(function(mm){ if (mm.uid === uid) return; if (mm.avatar) avatarMap[mm.uid] = mm.avatar; else delete avatarMap[mm.uid]; });
+              paintOnline(); paintMembers(); }
             else if (m.t === 'profile') { var wasPending = m.uid === uid && !!pendingAvatarImg; applyProfile(m.uid, m.avatar || null); if (wasPending) showToast('头像已更新'); }
             else if (m.t === 'reject') { showToast(m.text || '发送失败'); }
             else if (m.t === 'delete') {

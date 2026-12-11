@@ -6505,7 +6505,7 @@
   <script>
   /* ===== Layout v15 (2026-12-07): mode button in the utility row (fav | mode | download), transport alone ===== */
   (function(){
-    var btnRow=document.querySelector('.player-btn-row');
+    var btnRow=document.querySelector('.utility-row')||document.querySelector('.player-btn-row');
     var controls=document.querySelector('.player-controls');
     var controlRow=document.querySelector('.control-row');
     var vol=document.querySelector('.control-secondary');
@@ -8767,15 +8767,9 @@ footer{ color:var(--sw-secondary) !important; }
   setInterval(beat,15000);
 })();
 </script>
-<!-- reco-playlists v5 fullscreen 4-source grouped -->
+<!-- reco-playlists v7 covers single-button entry + fullscreen 4-source grouped -->
 <style id="reco-style">
-#reco-panel{margin-top:0}
-@media (min-width:1081px){.search-panel{grid-column:1;grid-row:1}.player-panel{grid-column:2;grid-row:1}.playlist-panel{grid-column:3;grid-row:1}#reco-panel{grid-column:1/-1;grid-row:2}}
-@media (max-width:1080px){.layout{grid-template-areas:"player player" "search playlist" "reco reco" !important}#reco-panel{grid-area:reco}}
-@media (max-width:860px){.layout{grid-template-areas:"player" "search" "reco" "playlist" !important}}
-#reco-panel .reco-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#reco-panel .reco-title{font-weight:700;color:var(--sw-ink,#222);font-size:15px}
-#reco-panel .reco-sub{font-size:11.5px;color:var(--sw-secondary,#74766D)}
+
 #reco-cards{display:flex;gap:12px;overflow-x:auto;padding:12px 2px 6px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 #reco-cards::-webkit-scrollbar{display:none}
 .reco-card{flex:0 0 128px;scroll-snap-align:start;cursor:pointer;background:none;border:none;padding:0;text-align:left;font:inherit}
@@ -8801,13 +8795,8 @@ footer{ color:var(--sw-secondary) !important; }
 .reco-row .idx{font-size:12px;color:var(--sw-tertiary,#A6A89E);width:22px;text-align:center;flex:none}
 .reco-loading{font-size:13px;color:var(--sw-secondary,#74766D);padding:14px 2px}
 @media (min-width:861px){.reco-card{flex-basis:148px}.reco-cover{width:148px;height:148px}}
-#reco-panel{padding:6px 14px !important}
-#reco-toggle{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;padding:8px 2px;cursor:pointer;font:inherit;text-align:left;-webkit-tap-highlight-color:transparent}
-#reco-toggle:active{opacity:.75}
-#reco-toggle .reco-title{flex:none}
-#reco-toggle .reco-sub{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.reco-chev{flex:none;width:26px;height:26px;border-radius:50%;background:var(--sw-chip,#EEF2E0);display:flex;align-items:center;justify-content:center}
-.reco-chev::before{content:'';width:7px;height:7px;border-right:2px solid var(--sw-entity,#6E8A2A);border-bottom:2px solid var(--sw-entity,#6E8A2A);transform:rotate(-45deg) translate(-1px,1px)}
+#reco-toggle{width:auto !important;padding:0 11px;white-space:nowrap;flex:none;border-radius:999px !important;gap:5px;font-size:13px !important;font-weight:700;color:var(--sw-entity,#6E8A2A);-webkit-tap-highlight-color:transparent}
+#reco-toggle:active{transform:scale(.94)}
 #reco-page{position:fixed;inset:0;z-index:1200;background:var(--sw-paper,#fff);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .28s ease,transform .28s ease,visibility .28s}
 #reco-page.open{opacity:1;visibility:visible;transform:none}
 .reco-page-inner{max-width:1080px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
@@ -8828,6 +8817,7 @@ footer{ color:var(--sw-secondary) !important; }
 .reco-gsub{font-size:11.5px;color:var(--sw-secondary,#74766D)}
 .reco-tab{border:1px solid var(--sw-hairline,#E9EAE3);background:var(--sw-chip,#EEF2E0);color:var(--sw-entity,#6E8A2A);font:inherit;font-size:13.5px;font-weight:600;border-radius:999px;padding:8px 16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .reco-tab.on{background:var(--sw-primary,#6E8A2A);color:#fff;border-color:transparent}
+.reco-collage{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;overflow:hidden}.reco-collage img{width:100%;height:100%;object-fit:cover;display:block}.reco-ph-name{font-size:20px !important;font-weight:800;color:#fff !important;opacity:1 !important;padding:0 8px;text-align:center;line-height:1.25}
 .reco-cover-ph{width:100%;aspect-ratio:1;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(145deg,#3B4228,#6E8A2A);color:#D9E27A;font-size:34px;border:1px solid var(--sw-hairline,#E9EAE3)}
 .reco-cover-ph span{font-size:12px;font-weight:700;color:#fff;opacity:.9}
 .reco-src{display:inline-block;font-size:10.5px;font-weight:700;color:var(--sw-entity,#6E8A2A);background:var(--sw-chip,#EEF2E0);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
@@ -8853,7 +8843,7 @@ footer{ color:var(--sw-secondary) !important; }
     {id:'rock',name:'摇滚现场',en:'Rock',kw:'摇滚'}
   ];
   var NE_PLAYLISTS={hot:'3778678',new:'3779629'};
-  var CACHE_KEY='samoye-reco-v2';
+  var CACHE_KEY='samoye-reco-v3';
   var data={}, current=null, curSource='netease', loadedSrc={};
   function lang(){return (window.__samoyeLang||'zh')==='en'?'en':'zh';}
   function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -8919,9 +8909,19 @@ footer{ color:var(--sw-secondary) !important; }
       });
     }
     return tracksP.then(function(tracks){
-      var cover=null;
-      for(var i=0;i<tracks.length;i++){if(tracks[i].cover){cover=tracks[i].cover;break;}}
-      return {tracks:tracks,cover:cover};
+      tracks.forEach(function(tr){if(tr.cover)tr.cover=String(tr.cover).replace(/^http:\/\//i,'https://');});
+      var need=tracks.slice(0,4).filter(function(tr){return !tr.cover&&tr.title;});
+      var jobs=need.map(function(tr){
+        return timeoutFetch('https://api.qijieya.cn/meting/?server=netease&type=search&id='+encodeURIComponent(tr.title))
+          .then(function(arr){
+            if(Array.isArray(arr))for(var i=0;i<arr.length;i++)if(arr[i]&&arr[i].pic){tr.cover=String(arr[i].pic).replace(/^http:\/\//i,'https://');break;}
+          }).catch(function(){});
+      });
+      return Promise.all(jobs).then(function(){
+        var cover=null;
+        for(var i=0;i<tracks.length;i++){if(tracks[i].cover){cover=tracks[i].cover;break;}}
+        return {tracks:tracks,cover:cover};
+      });
     });
   }
   function loadCache(){
@@ -8946,14 +8946,14 @@ footer{ color:var(--sw-secondary) !important; }
     });
   }
   function build(){
-    var searchPanel=document.querySelector('.search-panel');
-    if(!searchPanel||document.getElementById('reco-panel'))return;
-    var sec=document.createElement('section');
-    sec.className='panel ripple-target'; sec.id='reco-panel';
-    sec.innerHTML='<button type="button" id="reco-toggle" aria-haspopup="dialog">'
-      +'<span class="reco-title" id="reco-title"></span><span class="reco-sub" id="reco-sub"></span>'
-      +'<span class="reco-chev" aria-hidden="true"></span></button>';
-    searchPanel.parentNode.insertBefore(sec,searchPanel.nextSibling);
+    var btnRow=document.querySelector('.utility-row')||document.querySelector('.player-btn-row');
+    if(!btnRow||document.getElementById('reco-toggle'))return;
+    var entryBtn=document.createElement('button');
+    entryBtn.type='button'; entryBtn.id='reco-toggle';
+    entryBtn.className='btn btn-secondary btn-icon ripple-target';
+    entryBtn.setAttribute('aria-haspopup','dialog');
+    entryBtn.innerHTML='<span aria-hidden="true">🎵</span><span id="reco-title"></span>';
+    var volEl=btnRow.querySelector('.control-secondary'); if(volEl)btnRow.insertBefore(entryBtn,volEl); else btnRow.appendChild(entryBtn);
     var page=document.createElement('div');
     page.id='reco-page'; page.setAttribute('role','dialog'); page.setAttribute('aria-modal','true');
     page.innerHTML='<div class="reco-page-inner">'
@@ -8986,15 +8986,20 @@ footer{ color:var(--sw-secondary) !important; }
   function paintHead(){
     var en=lang()==='en';
     var t=document.getElementById('reco-title'),s=document.getElementById('reco-sub'),l=document.getElementById('reco-loading'),pt=document.getElementById('reco-page-title'),ps=document.getElementById('reco-page-sub');
-    if(t)t.textContent=en?'🎵 Recommended Playlists':'🎵 推荐歌单';
+    if(t)t.textContent=en?'Picks':'推荐'; var eb=document.getElementById('reco-toggle'); if(eb){eb.title=en?'Recommended Playlists':'推荐歌单'; eb.setAttribute('aria-label',eb.title);}
     if(s)s.textContent=en?'4 sources · daily':'四源榜单 · 每日更新';
     if(pt)pt.textContent=en?'Recommended Playlists':'推荐歌单';
     if(ps)ps.textContent=en?'NetEase / QQ / Kuwo / JOOX · updated daily':'网易云 / QQ音乐 / 酷我 / JOOX · 每日更新';
     if(l)l.textContent=en?'Loading…':'加载中…';
   }
-  function coverHtml(d,src){
-    if(d.cover)return '<img class="reco-cover" loading="lazy" alt="" src="'+esc(d.cover)+'">';
-    return '<div class="reco-cover-ph">🎵<span>'+esc(srcName(src))+'</span></div>';
+  function coverHtml(d,src,theme){
+    var covers=[],seen={};
+    (d.tracks||[]).forEach(function(tr){if(tr.cover&&!seen[tr.cover]&&covers.length<4){seen[tr.cover]=1;covers.push(tr.cover);}});
+    if(covers.length>=4)return '<span class="reco-cover reco-collage">'+covers.map(function(c){return '<img loading="lazy" alt="" src="'+esc(c)+'">';}).join('')+'</span>';
+    if(covers.length)return '<img class="reco-cover" loading="lazy" alt="" src="'+esc(covers[0])+'">';
+    var key=src+'-'+(theme?theme.id:''),h=0;for(var i=0;i<key.length;i++)h=(h*31+key.charCodeAt(i))%360;
+    var label=theme?(lang()==='en'?theme.en:theme.name):srcName(src);
+    return '<div class="reco-cover-ph" style="background:linear-gradient(145deg,hsl('+h+',45%,32%),hsl('+((h+50)%360)+',55%,48%))"><span class="reco-ph-name">'+esc(label)+'</span><span>'+esc(srcName(src))+'</span></div>';
   }
   function paintCards(){
     var box=document.getElementById('reco-cards'); if(!box)return;
@@ -9011,7 +9016,7 @@ footer{ color:var(--sw-secondary) !important; }
         var d=srcData[theme.id]; if(!d||!d.tracks.length)return;
         count++;
         var b=document.createElement('button'); b.className='reco-card'; b.type='button';
-        b.innerHTML=coverHtml(d,src.id)
+        b.innerHTML=coverHtml(d,src.id,theme)
           +'<div class="reco-name">'+esc(en?theme.en:theme.name)+'<span class="reco-src">'+esc(srcName(src.id))+'</span></div>'
           +'<div class="reco-meta">'+d.tracks.length+(en?' tracks':' 首')+'</div>';
         b.addEventListener('click',function(){openDetail({src:src.id,theme:theme});});

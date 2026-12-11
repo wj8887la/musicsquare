@@ -8384,6 +8384,21 @@ footer{ color:var(--sw-secondary) !important; }
 /* announce bar gold wash -> sage chip wash; gold survives only in the dot */
 #chat-announce{ background:var(--sw-chip) !important; }
 .chat-msg.chat-flash .chat-bubble,.chat-msg.chat-flash .chat-card{ outline:2px solid var(--sw-primary) !important; }
+
+/* ===== ANNOUNCE BOARD HOTFIX (Abe real-device): theme recolored the board
+   container to chip wash but never dyed its children -> dark-era pale gold
+   text (#f0e3c0/#f4ead2/#e8dfc8) on pale chip, unreadable in light mode.
+   Ink title / text body / entity date+chev / highlight badge, AA both modes
+   (light on #EEF2E0: ink 13.95, text 9.91, entity 5.33; dark: 12.8/10.09/7.72). ===== */
+.ann-head{ color:var(--sw-ink) !important; }
+.ann-badge{ background:var(--sw-highlight) !important; color:var(--sw-band) !important; }
+.ann-title{ color:var(--sw-ink) !important; }
+.ann-chev{ color:var(--sw-entity) !important; font-weight:600; }
+.ann-item{ border-top:1px dashed var(--sw-hairline) !important; }
+.ann-item-title{ color:var(--sw-ink) !important; }
+.ann-item-date{ color:var(--sw-entity) !important; font-weight:500; }
+.ann-item-body{ color:var(--sw-text) !important; }
+.ann-item:not(.latest){ opacity:.85 !important; }
 </style>
 </body>
 </html>

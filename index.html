@@ -8707,6 +8707,8 @@ footer{ color:var(--sw-secondary) !important; }
   }
   window.addEventListener('samoye-lang-change',paint);
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) beat(); });
+  window.addEventListener('focus',beat);
+  window.addEventListener('pageshow',beat);
   beat();
   setInterval(beat,30000);
 })();

@@ -5809,6 +5809,53 @@
         });
       }
 
+      // ---- Song-card play-state sync: card icon/highlight follow the real
+      // player (play/pause/ended/switch), same track on multiple cards syncs.
+      var CC_PLAY_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+      var CC_PAUSE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>';
+      var cardPendingUid = '', cardPendingTimer = null;
+      function cardKeyOf(tr){
+        if (!tr) return '';
+        var t = (typeof normSongText === 'function') ? normSongText(tr.title) : String(tr.title||'').toLowerCase();
+        var a = (typeof normSongText === 'function') ? normSongText(tr.artist) : String(tr.artist||'').toLowerCase();
+        return t ? (t + '|' + a) : '';
+      }
+      function syncChatCards(){
+        var cur = (typeof state !== 'undefined') ? state.currentTrack : null;
+        var audio = $id('audio');
+        var playing = !!(cur && state.isPlaying && audio && !audio.paused && !audio.ended);
+        var curKey = cardKeyOf(cur);
+        listEl.querySelectorAll('.chat-card').forEach(function(card){
+          var match = !!(cur && ((card.dataset.uid && card.dataset.uid === cur.uid) ||
+            (curKey && card.dataset.key === curKey)));
+          var loading = !!(match && cardPendingUid && cardPendingUid === cur.uid && !playing);
+          card.classList.toggle('is-current', match);
+          card.classList.toggle('is-playing', match && playing);
+          card.classList.toggle('is-loading', loading);
+          var btn = card.querySelector('.cc-play');
+          if (btn) {
+            var want = (match && playing) ? CC_PAUSE_SVG : CC_PLAY_SVG;
+            if (btn._ccIcon !== want) { btn._ccIcon = want; btn.innerHTML = want; }
+          }
+          card.title = loading ? '加载中…' : (match && playing) ? '点击暂停' : match ? '点击继续播放' : '点击播放';
+        });
+      }
+      function setCardPending(uid){
+        cardPendingUid = uid || '';
+        if (cardPendingTimer) { clearTimeout(cardPendingTimer); cardPendingTimer = null; }
+        if (cardPendingUid) cardPendingTimer = setTimeout(function(){ cardPendingUid = ''; syncChatCards(); }, 20000);
+        syncChatCards();
+      }
+      (function(){
+        var audio = $id('audio'); if (!audio) return;
+        ['play','pause','ended','error'].forEach(function(ev){
+          audio.addEventListener(ev, function(){
+            if (ev !== 'play' || (state.currentTrack && cardPendingUid === state.currentTrack.uid)) setCardPending('');
+            else syncChatCards();
+          });
+        });
+      })();
+
       function renderMsg(m){
         if (m.seq && seenSeq.has(m.seq)) return;
         if (m.seq) seenSeq.add(m.seq);
@@ -5859,6 +5906,7 @@
         }
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
+          card.dataset.uid = m.track.uid || ''; card.dataset.key = cardKeyOf(m.track);
           var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
           card.appendChild(img);
           paintCoverImg(img, m.track, function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); });
@@ -5868,17 +5916,29 @@
           var srcName = { netease:'网易云', qq:'QQ音乐', kuwo:'酷我', joox:'JOOX' }[m.track.source] || '';
           ca.textContent = (m.track.artist || '') + (srcName ? ' · ' + srcName : '');
           main.appendChild(ct); main.appendChild(ca); card.appendChild(main);
+          var eq = document.createElement('span'); eq.className = 'cc-eq'; eq.setAttribute('aria-hidden','true');
+          eq.innerHTML = '<i></i><i></i><i></i>'; card.appendChild(eq);
           var play = document.createElement('div'); play.className = 'cc-play';
-          play.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+          play.innerHTML = CC_PLAY_SVG; play._ccIcon = CC_PLAY_SVG;
           card.appendChild(play);
           card.addEventListener('click', function(){
             var track = deserializeTrack(m.track);
             if (!track) { showToast('这首歌信息不完整'); return; }
+            var cur = state.currentTrack;
+            var same = !!(cur && (cur.uid === track.uid || (cardKeyOf(cur) && cardKeyOf(cur) === cardKeyOf(track))));
+            if (same) {
+              if (cardPendingUid && cardPendingUid === cur.uid && !state.isPlaying) { showToast('加载中…'); return; }
+              togglePlayPause();
+              setTimeout(syncChatCards, 60);
+              return;
+            }
             if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+            setCardPending(track.uid);
             playTrack(track);
             showToast('正在播放：' + (track.title || ''));
           });
           body.appendChild(card);
+          syncChatCards();
         } else {
           var bubble = document.createElement('div'); bubble.className = 'chat-bubble';
           bubble.textContent = m.text || '';
@@ -6064,7 +6124,7 @@
         sendSongBtn.disabled = false;
         sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '选一首歌发卡到聊天室';
       }
-      setInterval(paintSongBtn, 1500); paintSongBtn();
+      setInterval(function(){ paintSongBtn(); syncChatCards(); }, 1000); paintSongBtn();
 
       function openPanel(){
         panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open');
@@ -7961,6 +8021,24 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 .chat-card .cc-title{ font-size:14.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .chat-card .cc-artist{ font-size:12px; color:#a9b89a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
 .chat-card .cc-play{ flex:none; width:34px; height:34px; border-radius:50%; background:#f2f6ea; color:#1d241a; display:flex; align-items:center; justify-content:center; }
+/* chat card play-state sync (2026-12-11): icon/highlight follow real playback */
+.chat-card{ transition:border-color .2s, box-shadow .2s; }
+.chat-card .cc-play{ width:38px; height:38px; position:relative; transition:background .2s,color .2s; }
+.chat-card .cc-eq{ display:none; align-items:flex-end; gap:2.5px; height:14px; flex:none; }
+.chat-card .cc-eq i{ width:3px; border-radius:2px; background:var(--sw-primary,#6E8A2A); height:5px; }
+.chat-card.is-playing{ border-color:var(--sw-primary,#6E8A2A) !important; box-shadow:0 0 0 1px var(--sw-primary,#6E8A2A) inset !important; }
+.chat-card.is-playing .cc-title{ color:var(--sw-primary,#6E8A2A); }
+.chat-card.is-playing .cc-play{ background:var(--sw-primary,#6E8A2A); color:#fff; }
+.chat-card.is-playing .cc-eq{ display:flex; }
+.chat-card.is-playing .cc-eq i{ animation:ccEq .9s ease-in-out infinite; }
+.chat-card.is-playing .cc-eq i:nth-child(2){ animation-delay:.25s; }
+.chat-card.is-playing .cc-eq i:nth-child(3){ animation-delay:.5s; }
+@keyframes ccEq{ 0%,100%{height:5px} 50%{height:14px} }
+.chat-card.is-current:not(.is-playing){ border-color:var(--sw-primary,#6E8A2A) !important; }
+.chat-card.is-loading .cc-play svg{ opacity:0; }
+.chat-card.is-loading .cc-play::after{ content:''; position:absolute; inset:5px; border-radius:50%; border:2.5px solid rgba(110,138,42,.25); border-top-color:var(--sw-primary,#6E8A2A); animation:ccSpin .8s linear infinite; }
+@keyframes ccSpin{ to{ transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce){ .chat-card.is-playing .cc-eq i{ animation:none; height:10px; } }
 #chat-nickbar{ display:none; padding:16px; gap:10px; flex-direction:column; }
 #chat-nickbar.show{ display:flex; }
 #chat-nickbar p{ margin:0; font-size:13.5px; color:#b9c8a6; line-height:1.6; }

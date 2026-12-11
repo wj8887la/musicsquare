@@ -5369,10 +5369,13 @@
         +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
         +   '<div id="chat-members"></div>'
         +   '<div id="chat-announce"></div>'
-        +   '<div id="chat-sync"><img id="sync-cover" alt=""><div class="sync-main"><div id="sync-title">🎧 一起听</div><div id="sync-sub">连接后显示大厅状态</div></div>'
-        +   '<div id="sync-owner-ctl"><button id="sync-pause-btn" type="button">暂停</button><button id="sync-skip-btn" type="button">切歌</button><button id="sync-clear-btn" type="button">清队列</button></div>'
-        +   '<button id="sync-queue-btn" type="button">队列 0</button><button id="sync-follow-btn" type="button">加入一起听</button></div>'
+        +   '<div id="chat-sync"><div class="sync-row1"><img id="sync-cover" alt=""><div class="sync-main"><div id="sync-title">🎧 一起听</div><div id="sync-sub">连接后显示大厅状态</div></div>'
+        +   '<button id="sync-follow-btn" type="button">加入一起听</button></div>'
+        +   '<div class="sync-row2"><div id="sync-owner-ctl"><button id="sync-pause-btn" type="button">暂停</button><button id="sync-skip-btn" type="button">切歌</button><button id="sync-clear-btn" type="button">清队列</button></div>'
+        +   '<span class="sync-spacer"></span><button id="sync-queue-btn" type="button">队列 0</button><button id="sync-pick-btn" type="button">🎵 点歌</button></div></div>'
         +   '<div id="chat-sync-queue"></div>'
+        +   '<div id="chat-pick"><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手，点歌到一起听" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
+        +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
         +   '<div id="chat-list"></div>'
 +   '<div id="chat-avatar-sheet"><div class="ava-sheet-card">'
 +   '<div class="ava-sheet-head"><span>设置头像</span><button id="ava-sheet-close" type="button" aria-label="关闭">×</button></div>'
@@ -5547,6 +5550,65 @@
         var d = document.createElement('div'); d.className = 'chat-sys'; d.textContent = text;
         listEl.appendChild(d); trimList(); if (panelOpen) scrollBottom();
       }
+
+      // ---- Song-card cover chain (2026-12-11 fix: QQ album_pic is http://,
+      // server used to drop non-https covers -> placeholder disc. Chain:
+      // https-upgraded direct -> /img proxy -> borrow NetEase cover by
+      // title+artist -> placeholder disc only as last resort.)
+      function normCover(u){ return (typeof u === 'string') ? u.replace(/^http:\/\//i, 'https://') : ''; }
+      var borrowCache = {};
+      function borrowCover(title, artist){
+        var key = (title || ''); // shared per title: one borrow serves all versions
+        if (borrowCache[key]) return borrowCache[key];
+        var q = encodeURIComponent((title || '').trim());
+        borrowCache[key] = fetch('https://api.qijieya.cn/meting/?server=netease&type=search&id=' + q)
+          .then(function(r){ return r.json(); })
+          .then(function(arr){
+            if (Array.isArray(arr)) for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].pic) return normCover(arr[i].pic);
+            return '';
+          }).catch(function(){ return ''; });
+        return borrowCache[key];
+      }
+      // Paint cover into an <img>; onFail() when every source is dead.
+      function paintCoverImg(img, track, onFail){
+        var raw = (track && track.cover) || '';
+        var https = normCover(raw);
+        var tries = [];
+        if (https) tries.push(https);
+        if (https) tries.push('https://music.samoye.bond/img?u=' + encodeURIComponent(https));
+        if (raw && raw !== https) tries.push('https://music.samoye.bond/img?u=' + encodeURIComponent(raw));
+        var i = 0;
+        function next(){
+          if (i < tries.length) { img.src = tries[i++]; return; }
+          borrowCover(track && track.title, track && track.artist).then(function(b){
+            if (b && tries.indexOf(b) < 0) { tries.push(b, 'https://music.samoye.bond/img?u=' + encodeURIComponent(b)); next(); }
+            else if (onFail) onFail();
+          });
+        }
+        img.onerror = next;
+        next();
+      }
+      // Before sending a card/request: fill cover if missing (QQ/JOOX search
+      // rows have cover=null until details load), normalize to https.
+      function ensureCover(track){
+        if (!track) return Promise.resolve(track);
+        if (track.cover) { track.cover = normCover(track.cover); return Promise.resolve(track); }
+        var p = Promise.resolve();
+        if (typeof ensureTrackDetails === 'function') {
+          p = Promise.race([
+            Promise.resolve().then(function(){ return ensureTrackDetails(track); }).catch(function(){}),
+            new Promise(function(res){ setTimeout(res, 4000); })
+          ]);
+        }
+        return p.then(function(){
+          if (track.cover) { track.cover = normCover(track.cover); return track; }
+          return borrowCover(track.title, track.artist).then(function(b){
+            if (b) track.cover = b;
+            return track;
+          });
+        });
+      }
+
       function trimList(){ while (listEl.children.length > 220) listEl.removeChild(listEl.firstChild); }
       function fmtTime(ts){ var d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 
@@ -5660,15 +5722,9 @@
         }
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
-          var cover = m.track.cover || '';
-          if (/^https:\/\//i.test(cover)) {
-            var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
-            img.src = cover;
-            img.onerror = function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); };
-            card.appendChild(img);
-          } else {
-            var disc = document.createElement('div'); disc.className = 'cc-disc'; card.appendChild(disc);
-          }
+          var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+          card.appendChild(img);
+          paintCoverImg(img, m.track, function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); });
           var main = document.createElement('div'); main.className = 'cc-main';
           var ct = document.createElement('div'); ct.className = 'cc-title'; ct.textContent = m.track.title || '';
           var ca = document.createElement('div'); ca.className = 'cc-artist';
@@ -5922,6 +5978,10 @@
         if (!track) { showToast('先选一首歌'); return; }
         if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
         if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
+        ensureCover(track).then(function(){ sendCardNow(track); });
+      }
+      function sendCardNow(track){
+        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
         var slim = serializeTrack(track);
         if (!slim) { showToast('这首歌信息不完整'); return; }
         var cardPayload = { t: 'card', track: slim };
@@ -6028,14 +6088,18 @@
         syncBar.classList.add('show');
         var titleEl = $id('sync-title'), subEl = $id('sync-sub'), coverEl = $id('sync-cover');
         if (cur) {
-          titleEl.textContent = (cur.playing ? '🎧 一起听 · ' : '⏸ 一起听已暂停 · ') + (cur.track.title || '');
-          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' 点的 · ' + (syncState.followers || 0) + ' 人跟随 · 队列 ' + queue.length + ' 首' + (following ? '' : ' · 你未跟随');
-          if (cur.track.cover && /^https:\/\//i.test(cur.track.cover)) { coverEl.src = cur.track.cover; coverEl.style.display = 'block'; }
-          else coverEl.style.display = 'none';
+          titleEl.textContent = (cur.playing ? '🎧 ' : '⏸ ') + (cur.track.title || '');
+          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' · ' + (syncState.followers || 0) + '人跟随' + (following ? '' : ' · 未跟随');
+          var coverKey = (cur.track.uid || '') + '|' + (cur.track.cover || '');
+          if (coverEl.dataset.coverKey !== coverKey) {
+            coverEl.dataset.coverKey = coverKey;
+            coverEl.style.display = 'block';
+            paintCoverImg(coverEl, cur.track, function(){ coverEl.style.display = 'none'; });
+          }
         } else {
           titleEl.textContent = '🎧 一起听 · 等待点歌';
           subEl.textContent = queue.length ? ('队列 ' + queue.length + ' 首') : '点下方「点歌到一起听」，全厅一起听同一首';
-          coverEl.style.display = 'none';
+          coverEl.style.display = 'none'; coverEl.dataset.coverKey = '';
         }
         var fb = $id('sync-follow-btn');
         fb.textContent = following ? '退出跟随' : '加入一起听';
@@ -6356,6 +6420,10 @@
         if (!track) { showToast('先选一首歌'); return; }
         if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
         if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再点'); return; }
+        ensureCover(track).then(function(){ requestSongNow(track); });
+      }
+      function requestSongNow(track){
+        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再点'); return; }
         var slim = serializeTrack(track);
         if (!slim) { showToast('这首歌信息不完整'); return; }
         var dur = 0;
@@ -6372,6 +6440,112 @@
         b.textContent = cur ? '🎧 点歌到一起听' : '🎧 先播一首再点歌'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
       }
       setInterval(paintRequestBtn, 1500); paintRequestBtn();
+
+
+      // ---- In-chat 点歌台: search all four sources without leaving the
+      // chatroom, request straight into the listen-together queue
+      // (server enforces per-user cap 3 / dedupe / 5s rate / cap 50).
+      var pickPanel = $id('chat-pick'), pickInput = $id('pick-input'),
+          pickResults = $id('pick-results'), pickStatus = $id('pick-status');
+      var pickSeq = 0;
+      $id('sync-pick-btn').addEventListener('click', function(){
+        var open = pickPanel.classList.toggle('show');
+        if (open) { try { pickInput.focus(); } catch(e){} }
+      });
+      function pickFetch(url){
+        return Promise.race([
+          fetch(url).then(function(r){ return r.json(); }),
+          new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')); }, 12000); })
+        ]);
+      }
+      function pickSearch(kw){
+        var jobs = [
+          pickFetch('https://api.qijieya.cn/meting/?server=netease&type=search&id=' + encodeURIComponent(kw)).then(function(arr){
+            return (Array.isArray(arr) ? arr : []).map(function(it){
+              var id = ''; try { id = new URL(it.url).searchParams.get('id') || ''; } catch(e){}
+              return id ? { uid:'netease-'+id, source:'netease', songid:id, keyword:kw, title:it.name||'', artist:it.artist||'', album:'', cover:it.pic||null } : null;
+            });
+          }),
+          pickFetch('https://tang.api.s01s.cn/music_open_api.php?msg=' + encodeURIComponent(kw) + '&type=json').then(function(json){
+            var data = Array.isArray(json) ? json : (Array.isArray(json && json.data) ? json.data : []);
+            return data.map(function(it, idx){
+              return it.song_mid ? { uid:'qq-'+it.song_mid, source:'qq', displayIndex:idx+1, keyword:kw, qqSearchKey:kw, qqIndex:idx+1,
+                qqId:it.song_mid, songid:it.song_mid, songMid:it.song_mid, title:it.song_title||'', artist:it.singer_name||'', album:'', cover:null, pay:it.pay||null } : null;
+            });
+          }),
+          pickFetch('https://oiapi.net/api/Kuwo?msg=' + encodeURIComponent(kw) + '&page=1&limit=15').then(function(json){
+            var data = (json && json.data && (json.data.items || json.data)) || [];
+            if (!Array.isArray(data)) data = [];
+            return data.map(function(it, idx){
+              var rid = (it.rid == null ? '' : String(it.rid));
+              return rid ? { uid:'kuwo-'+rid, source:'kuwo', displayIndex:idx+1, keyword:kw, songid:rid,
+                title:it.song||'', artist:it.singer||'', album:it.album||'', cover:it.picture||null } : null;
+            });
+          }),
+          pickFetch('https://apicx.asia/api/joox_music?msg=' + encodeURIComponent(kw) + '&token=' + (typeof JOOX_TOKEN !== 'undefined' ? JOOX_TOKEN : '') + '&br=4').then(function(json){
+            var songs = (json && json.code === 200 && json.data && Array.isArray(json.data.songs)) ? json.data.songs : [];
+            return songs.map(function(it, idx){
+              var mid = it.songmid || '', sid = it['歌曲ID'] || mid || (idx+1);
+              return { uid:'joox-'+(mid||sid), source:'joox', displayIndex:idx+1, keyword:kw, jooxIndex:idx+1, songid:sid, songMid:mid,
+                title:it['歌曲名称']||'', artist:it['歌手']||'', album:it['专辑']||'', cover:null };
+            });
+          })
+        ];
+        return Promise.allSettled(jobs).then(function(rs){
+          var seen = {}, out = [];
+          // interleave sources round-robin, dedupe same title|artist
+          var lists = rs.map(function(r){ return r.status === 'fulfilled' ? r.value.filter(Boolean) : []; });
+          for (var i = 0; out.length < 16; i++) {
+            var progressed = false;
+            for (var j = 0; j < lists.length; j++) {
+              var t = lists[j][i]; if (!t) continue; progressed = true;
+              var key = (t.title||'').toLowerCase() + '|' + (t.artist||'').toLowerCase();
+              if (seen[key]) continue; seen[key] = 1; out.push(t);
+              if (out.length >= 16) break;
+            }
+            if (!progressed) break;
+          }
+          return out;
+        });
+      }
+      function paintPick(list){
+        pickResults.textContent = '';
+        var srcName = { netease:'网易云', qq:'QQ音乐', kuwo:'酷我', joox:'JOOX' };
+        list.forEach(function(track){
+          var row = document.createElement('div'); row.className = 'pick-row';
+          var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; row.appendChild(img);
+          paintCoverImg(img, track, function(){ var d = document.createElement('div'); d.className = 'pick-disc'; img.replaceWith(d); });
+          var main = document.createElement('div'); main.className = 'pick-main';
+          var t = document.createElement('div'); t.className = 'pick-title'; t.textContent = track.title || '';
+          var a = document.createElement('div'); a.className = 'pick-artist';
+          a.textContent = (track.artist || '') + ' · ' + (srcName[track.source] || '');
+          main.appendChild(t); main.appendChild(a); row.appendChild(main);
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'pick-btn'; b.textContent = '点歌';
+          b.addEventListener('click', function(){
+            if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+            requestSong(track);
+            b.textContent = '已点 ✓'; b.disabled = true;
+            setTimeout(function(){ b.textContent = '点歌'; b.disabled = false; }, 6000);
+          });
+          row.appendChild(b);
+          pickResults.appendChild(row);
+        });
+      }
+      function doPickSearch(){
+        var kw = pickInput.value.trim();
+        if (!kw) return;
+        var seq = ++pickSeq;
+        pickStatus.textContent = '搜索中…';
+        pickSearch(kw).then(function(list){
+          if (seq !== pickSeq) return;
+          pickStatus.textContent = list.length ? '' : '没找到，换个关键词试试';
+          paintPick(list);
+        }).catch(function(){ if (seq === pickSeq) pickStatus.textContent = '搜索失败，再试一次'; });
+      }
+      $id('pick-go').addEventListener('click', doPickSearch);
+      pickInput.addEventListener('keydown', function(e){
+        if (e.key === 'Enter' && !e.isComposing) doPickSearch();
+      });
 
       // Per-row "发到聊天室" button on playlist/search rows
       var CHAT_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>';
@@ -8138,6 +8312,44 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   border:none; background:var(--sw-well,rgba(52,64,45,.45)); color:var(--sw-text,#e6edda); font:inherit; font-size:14px; font-weight:600; }
 #ava-reset-btn:active{ transform:scale(.98); }
 .ava-sheet-card .ava-hint:last-child{ text-align:center; margin-top:12px; }
+
+/* Compact sync bar + in-chat 点歌台 (2026-12-11, Abe: sync条太大/竖排) */
+#chat-sync{ flex-direction:column; align-items:stretch; gap:6px; padding:8px 12px; }
+#chat-sync .sync-row1{ display:flex; align-items:center; gap:9px; min-width:0; }
+#chat-sync .sync-row2{ display:flex; align-items:center; gap:6px; }
+#chat-sync .sync-spacer{ flex:1; }
+#chat-sync #sync-cover{ width:34px; height:34px; border-radius:8px; }
+#chat-sync #sync-title{ font-size:13.5px; }
+#chat-sync #sync-sub{ font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:0; }
+#chat-sync #sync-follow-btn{ min-height:34px; padding:6px 13px; font-size:12.5px; }
+#chat-sync #sync-queue-btn,#chat-sync #sync-pick-btn{ flex:none; appearance:none; cursor:pointer; font:inherit;
+  border:1px solid rgba(255,255,255,.35); background:rgba(18,19,16,.30); color:#fff;
+  border-radius:999px; padding:5px 11px; font-size:12px; min-height:32px; }
+#chat-sync #sync-owner-ctl{ gap:6px; }
+#chat-sync #sync-owner-ctl button{ min-height:32px; padding:5px 11px; font-size:12px; }
+#chat-pick{ display:none; padding:10px 12px; border-bottom:1px solid var(--sw-hairline, rgba(196,214,182,.12));
+  background:var(--sw-paper, rgba(24,30,20,.7)); }
+#chat-pick.show{ display:block; }
+.pick-search{ display:flex; gap:8px; }
+#pick-input{ flex:1; min-width:0; height:38px; padding:0 12px; border-radius:10px; font:inherit; font-size:14px;
+  border:1px solid var(--sw-hairline, rgba(196,214,182,.25)); background:var(--sw-well, rgba(52,64,45,.45));
+  color:var(--sw-ink, #eef4e2); outline:none; }
+#pick-go{ flex:none; height:38px; padding:0 16px; border:none; border-radius:10px; cursor:pointer; font:inherit;
+  font-size:13.5px; font-weight:700; background:var(--sw-primary, #6E8A2A); color:#fff; }
+#pick-status{ font-size:12px; color:var(--sw-secondary, #a9b89a); padding:6px 2px 0; }
+#pick-status:empty{ padding:0; }
+#pick-results{ max-height:38vh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.pick-row{ display:flex; align-items:center; gap:10px; padding:7px 2px; }
+.pick-row + .pick-row{ border-top:1px solid var(--sw-hairline, rgba(196,214,182,.10)); }
+.pick-row img,.pick-disc{ width:38px; height:38px; border-radius:8px; object-fit:cover; flex:none; background:#26301f; }
+.pick-disc{ border-radius:50%; background:radial-gradient(circle at 50% 50%, #c9deb6 0 18%, #2c3826 19% 62%, #1a2115 63%); }
+.pick-main{ flex:1; min-width:0; }
+.pick-title{ font-size:13.5px; font-weight:650; color:var(--sw-ink, #eef4e2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pick-artist{ font-size:11.5px; color:var(--sw-secondary, #a9b89a); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.pick-btn{ flex:none; appearance:none; cursor:pointer; font:inherit; font-size:12.5px; font-weight:700;
+  border:none; border-radius:999px; padding:7px 14px; min-height:34px;
+  background:var(--sw-chip, #EEF2E0); color:var(--sw-entity, #4F6B1E); }
+.pick-btn:disabled{ opacity:.55; }
 
 </style>
 <style id="sage-wire-theme">

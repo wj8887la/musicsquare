@@ -8766,7 +8766,7 @@ footer{ color:var(--sw-secondary) !important; }
   setInterval(beat,15000);
 })();
 </script>
-<!-- reco-playlists v1 -->
+<!-- reco-playlists v3 fullscreen-page -->
 <style id="reco-style">
 #reco-panel{margin-top:0}
 @media (min-width:1081px){.search-panel{grid-column:1;grid-row:1}.player-panel{grid-column:2;grid-row:1}.playlist-panel{grid-column:3;grid-row:1}#reco-panel{grid-column:1/-1;grid-row:2}}
@@ -8800,6 +8800,26 @@ footer{ color:var(--sw-secondary) !important; }
 .reco-row .idx{font-size:12px;color:var(--sw-tertiary,#A6A89E);width:22px;text-align:center;flex:none}
 .reco-loading{font-size:13px;color:var(--sw-secondary,#74766D);padding:14px 2px}
 @media (min-width:861px){.reco-card{flex-basis:148px}.reco-cover{width:148px;height:148px}}
+#reco-panel{padding:6px 14px !important}
+#reco-toggle{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;padding:8px 2px;cursor:pointer;font:inherit;text-align:left;-webkit-tap-highlight-color:transparent}
+#reco-toggle:active{opacity:.75}
+#reco-toggle .reco-title{flex:none}
+#reco-toggle .reco-sub{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reco-chev{flex:none;width:26px;height:26px;border-radius:50%;background:var(--sw-chip,#EEF2E0);display:flex;align-items:center;justify-content:center}
+.reco-chev::before{content:'';width:7px;height:7px;border-right:2px solid var(--sw-entity,#6E8A2A);border-bottom:2px solid var(--sw-entity,#6E8A2A);transform:rotate(-45deg) translate(-1px,1px)}
+#reco-page{position:fixed;inset:0;z-index:1200;background:var(--sw-paper,#fff);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;opacity:0;visibility:hidden;transform:translateY(14px);transition:opacity .28s ease,transform .28s ease,visibility .28s}
+#reco-page.open{opacity:1;visibility:visible;transform:none}
+.reco-page-inner{max-width:1080px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+.reco-page-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+#reco-close{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--sw-hairline,#E9EAE3);background:var(--sw-chip,#EEF2E0);color:var(--sw-entity,#6E8A2A);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+#reco-close:active{transform:scale(.94)}
+.reco-page-title{font-size:20px;font-weight:700;color:var(--sw-ink,#222)}
+.reco-page-sub{font-size:12px;color:var(--sw-secondary,#74766D);margin-top:2px}
+#reco-page #reco-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:16px 14px;overflow:visible;padding:14px 0 6px}
+#reco-page .reco-card{flex:none;width:100%}
+#reco-page .reco-cover{width:100%;height:auto;aspect-ratio:1}
+@media (min-width:861px){#reco-page #reco-cards{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+@media (prefers-reduced-motion:reduce){#reco-page{transition:none}}
 </style>
 <script id="reco-script">
 (function(){
@@ -8847,18 +8867,46 @@ footer{ color:var(--sw-secondary) !important; }
     if(!searchPanel||document.getElementById('reco-panel'))return;
     var sec=document.createElement('section');
     sec.className='panel ripple-target'; sec.id='reco-panel';
-    sec.innerHTML='<div class="reco-head"><span class="reco-title" id="reco-title"></span><span class="reco-sub" id="reco-sub"></span></div>'
-      +'<div id="reco-cards"><div class="reco-loading" id="reco-loading"></div></div>'
-      +'<div id="reco-detail" hidden></div>';
+    sec.innerHTML='<button type="button" id="reco-toggle" aria-haspopup="dialog">'
+      +'<span class="reco-title" id="reco-title"></span><span class="reco-sub" id="reco-sub"></span>'
+      +'<span class="reco-chev" aria-hidden="true"></span></button>';
     searchPanel.parentNode.insertBefore(sec,searchPanel.nextSibling);
-    paintHead(); load();
+    var page=document.createElement('div');
+    page.id='reco-page'; page.setAttribute('role','dialog'); page.setAttribute('aria-modal','true');
+    page.innerHTML='<div class="reco-page-inner">'
+      +'<div class="reco-page-head"><button type="button" id="reco-close" aria-label="Close">‹</button>'
+      +'<div><div class="reco-page-title" id="reco-page-title"></div>'
+      +'<div class="reco-page-sub" id="reco-page-sub"></div></div></div>'
+      +'<div id="reco-cards"><div class="reco-loading" id="reco-loading"></div></div>'
+      +'<div id="reco-detail" hidden></div>'
+      +'</div>';
+    document.body.appendChild(page);
+    paintHead();
+    var loaded=false, savedScroll=0;
+    function openPage(){
+      savedScroll=window.scrollY||0;
+      page.classList.add('open');
+      document.documentElement.style.overflow='hidden';
+      page.scrollTop=0;
+      if(!loaded){loaded=true;load();}
+    }
+    function closePage(){
+      page.classList.remove('open');
+      document.documentElement.style.overflow='';
+      window.scrollTo(0,savedScroll);
+    }
+    document.getElementById('reco-toggle').addEventListener('click',openPage);
+    document.getElementById('reco-close').addEventListener('click',closePage);
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&page.classList.contains('open'))closePage();});
     window.addEventListener('samoye-lang-change',function(){paintHead();paintCards();if(current)openDetail(current,true);});
   }
   function paintHead(){
     var en=lang()==='en';
-    var t=document.getElementById('reco-title'),s=document.getElementById('reco-sub'),l=document.getElementById('reco-loading');
-    if(t)t.textContent=en?'Recommended Playlists':'推荐歌单';
+    var t=document.getElementById('reco-title'),s=document.getElementById('reco-sub'),l=document.getElementById('reco-loading'),pt=document.getElementById('reco-page-title'),ps=document.getElementById('reco-page-sub');
+    if(t)t.textContent=en?'🎵 Recommended Playlists':'🎵 推荐歌单';
     if(s)s.textContent=en?'NetEase charts · daily':'网易云榜单 · 每日更新';
+    if(pt)pt.textContent=en?'Recommended Playlists':'推荐歌单';
+    if(ps)ps.textContent=en?'NetEase charts · updated daily':'网易云榜单 · 每日更新';
     if(l)l.textContent=en?'Loading…':'加载中…';
   }
   function load(){

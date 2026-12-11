@@ -14,7 +14,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0a0e13">
+  <meta name="theme-color" content="#141611">
   <meta name="apple-mobile-web-app-title" content="萨摩耶音乐">
   <link rel="apple-touch-icon" sizes="180x180" href="https://music.samoye.bond/apple-touch-icon-v5.png">
   <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="https://music.samoye.bond/splash-v3.png">
@@ -7914,6 +7914,89 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   background:rgba(52,64,45,.5); cursor:pointer; font-size:15px; display:flex; align-items:center; justify-content:center; }
 @media (max-width:640px){ #sync-owner-ctl button{ padding:5px 7px; } #sync-follow-btn{ padding:7px 10px; } }
 
+</style>
+<style id="sage-wire-theme">
+/* ===== CANARY GRAY: Sage Wire (dark) + Fir Lantern lyric band + Coral Sleeve queue discipline =====
+   Source tokens: stringers.io/styles/cards/{sage-wire,fir-lantern,coral-sleeve}.md
+   Visual layer only. Rollback = delete this whole <style> block. */
+:root{
+  --sw-primary:#6E8A2A; --sw-entity:#B5C76A; --sw-highlight:#D9E27A; --sw-band:#3B4228;
+  --sw-paper:#141611; --sw-well:#1F221A; --sw-hairline:#2C3025; --sw-ink:#EDEEE6;
+  --sw-text:#D3D5CB; --sw-secondary:#9A9D90; --sw-tertiary:#6C6F64; --sw-chip:#2A3120;
+  --sw-pill:#22251C; --sw-gold:#E8B84A; --sw-gold-band:rgba(232,184,74,.38);
+  --accent:#B5C76A !important; --accent-strong:#D9E27A !important;
+  --text-main:#EDEEE6 !important; --text-sub:#9A9D90 !important;
+  --border-subtle:#2C3025 !important;
+}
+html{ background:#141611 !important; }
+body{ background:#141611 !important; color:var(--sw-text) !important; }
+body::after{ background:radial-gradient(120% 46% at 50% 0%, rgba(59,66,40,.55), rgba(20,22,17,0) 70%) !important; }
+.amb-layer{ filter:saturate(.45) brightness(.34) sepia(.25) hue-rotate(24deg) !important; }
+.app{ background:linear-gradient(180deg,#191c14,#141611 42%) !important; color:var(--sw-text) !important; border-color:var(--sw-hairline) !important; }
+.site-header,.panel{ background:rgba(31,34,26,.88) !important; border:1px solid var(--sw-hairline) !important; border-radius:20px !important; box-shadow:none !important; }
+.site-header{ background:linear-gradient(180deg,rgba(59,66,40,.72),rgba(31,34,26,.88) 78%) !important; }
+.panel-title,.section-title{ color:var(--sw-ink) !important; letter-spacing:.01em; }
+.panel-title::before{ content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:#C7B5E6; margin-right:9px; vertical-align:2px; }
+.track-title{ color:var(--sw-ink) !important; }
+.track-artist{ color:var(--sw-entity) !important; font-weight:600; }
+.status-pill{ background:var(--sw-chip) !important; color:var(--sw-entity) !important; border:1px solid var(--sw-hairline) !important; }
+
+/* Cover: olive grade + fade into deep moss band (rotation preserved) */
+.cover-stage{ background:radial-gradient(80% 60% at 50% 82%,rgba(59,66,40,.65),rgba(59,66,40,0) 70%) !important; border-radius:20px; }
+.cover-wrapper{ box-shadow:0 18px 50px rgba(0,0,0,.6), 0 0 0 1px rgba(181,199,106,.28) !important; }
+#cover-img{ filter:saturate(.88) sepia(.16) hue-rotate(14deg) contrast(1.03); }
+
+/* Lyrics: serif reading sheet + Fir Lantern single gold band */
+.lyrics-line,.lyrics-empty{ font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif !important; letter-spacing:.02em; }
+.lyrics-line{ color:var(--sw-tertiary) !important; opacity:.62; line-height:1.65; }
+.lyrics-line.active{
+  color:#fff !important; -webkit-text-fill-color:#fff !important; opacity:1; font-weight:600;
+  background:linear-gradient(180deg,transparent 12%,var(--sw-gold-band) 12%,var(--sw-gold-band) 88%,transparent 88%) !important;
+  -webkit-background-clip:initial !important; background-clip:initial !important;
+  border-radius:3px; padding:0 10px; display:block; width:fit-content; max-width:92%; margin-left:auto; margin-right:auto; text-shadow:none !important; transform:scale(1.05);
+}
+.lyrics-title-line{ color:var(--sw-secondary) !important; }
+
+/* Transport: near-black audio capsule + white disc play (Fir) */
+.control-main{ background:var(--sw-pill) !important; border:1px solid var(--sw-hairline) !important; border-radius:999px !important; padding:8px 18px !important; box-shadow:0 14px 34px rgba(0,0,0,.5) !important; }
+.play-btn{ background:#fff !important; color:#141611 !important; box-shadow:none !important; }
+.progress-bar,#progress-bar{ background:linear-gradient(90deg,var(--sw-primary),var(--sw-highlight)) !important; }
+.progress-track{ background:rgba(237,238,230,.16) !important; }
+.progress-time{ color:var(--sw-secondary) !important; font-variant-numeric:tabular-nums; }
+.utility-row .btn-icon,#mode-cycle-btn{ background:var(--sw-well) !important; border:1px solid var(--sw-hairline) !important; color:var(--sw-text) !important; }
+#quality-cycle-btn,.mv-pill{ background:var(--sw-chip) !important; color:var(--sw-entity) !important; border:1px solid var(--sw-hairline) !important; }
+
+/* Search + chips: sage ink actions, ink-fill selected */
+#search-btn{ background:var(--sw-primary) !important; color:#fff !important; }
+#search-input{ background:var(--sw-well) !important; color:var(--sw-ink) !important; border-color:var(--sw-hairline) !important; }
+.source-chip{ background:var(--sw-well) !important; border-color:var(--sw-hairline) !important; color:var(--sw-text) !important; }
+.source-chip input[type="checkbox"]:checked{ background:var(--sw-primary) !important; }
+.playlist-tab.active,.lang-btn.active,.seg-btn.active{ background:var(--sw-ink) !important; color:#141611 !important; }
+.playlist-tab{ color:var(--sw-secondary) !important; }
+
+/* Rows: wells darker than ground; ONE active row carries the sage wash (Coral discipline) */
+.track-item,.search-mini-item{ background:var(--sw-well) !important; border:1px solid transparent !important; border-radius:14px !important; }
+.track-item.active,.track-item.playing{ background:linear-gradient(120deg,rgba(110,138,42,.34),rgba(59,66,40,.34)) !important; border-color:rgba(181,199,106,.4) !important; box-shadow:inset 3px 0 0 var(--sw-highlight) !important; }
+.track-item .track-name,.search-mini-item .mini-title{ color:var(--sw-ink) !important; }
+.next-hint{ color:var(--sw-highlight) !important; font-weight:600; }
+.next-hint:not(:empty){ background:linear-gradient(120deg,rgba(110,138,42,.4),rgba(59,66,40,.4)); border-radius:999px; padding:3px 10px; display:inline-block !important; }
+
+/* Chatroom: paper surfaces; sync bar is the single saturated wash = "what comes next" */
+#chat-entry-pill{ background:var(--sw-chip) !important; color:var(--sw-entity) !important; border-color:var(--sw-hairline) !important; box-shadow:none !important; }
+#chat-panel{ background:var(--sw-paper) !important; border-left:1px solid var(--sw-hairline) !important; }
+#chat-sync{ background:linear-gradient(120deg,#5d7524,#3B4228) !important; color:#fff !important; }
+#sync-title{ color:#fff !important; } #sync-sub{ color:rgba(255,255,255,.82) !important; }
+#sync-follow-btn{ background:#fff !important; color:#2c3319 !important; }
+#chat-sync-queue{ background:var(--sw-well) !important; border-bottom:1px solid var(--sw-hairline) !important; }
+.sync-q-row:first-child{ background:rgba(110,138,42,.22); border-radius:10px; padding-left:8px; padding-right:8px; }
+.sync-q-idx{ color:var(--sw-entity) !important; font-weight:700; }
+#chat-announce{ background:linear-gradient(180deg,rgba(232,184,74,.16),rgba(232,184,74,.05)) !important; border-bottom:1px solid rgba(232,184,74,.3) !important; }
+.modal{ background:rgba(31,34,26,.97) !important; border-color:var(--sw-hairline) !important; }
+.quality-menu,.share-menu,#fold-bar{ background:rgba(31,34,26,.97) !important; border-color:var(--sw-hairline) !important; color:var(--sw-text) !important; }
+#toast{ background:var(--sw-pill) !important; color:var(--sw-ink) !important; border:1px solid var(--sw-hairline) !important; }
+::-webkit-scrollbar-thumb{ background:#3a4030 !important; }
+::selection{ background:rgba(217,226,122,.4); }
+@media (min-width:861px){ .cover-stage{ background:none !important; } }
 </style>
 </body>
 </html>

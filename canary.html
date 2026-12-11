@@ -8219,6 +8219,23 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
   .lyrics-line,.chat-msg,.control-main .play-btn{ transition:none !important; }
 }
 @media (min-width:861px){ .layout{ gap:22px !important; } }
+
+/* Contrast fix (Abe real-device): search-history row was unthemed, still
+   dark-era pale lavender on white paper. Ink on chip-tint, AA in both modes. */
+.hist-label{ color:var(--sw-secondary) !important; font-size:12px !important; font-weight:600; }
+.hist-chip{
+  background:var(--sw-chip) !important; color:var(--sw-ink) !important;
+  border:1px solid var(--sw-hairline) !important; box-shadow:none !important; font-weight:500;
+}
+.hist-clear{ color:var(--sw-secondary) !important; font-size:12px !important; font-weight:500; }
+@media (hover:hover){
+  .hist-chip:hover{ background:var(--sw-well) !important; color:var(--sw-entity) !important; }
+  .hist-clear:hover{ color:var(--sw-ink) !important; }
+}
+/* Same-class sweep: functional text off tertiary (decorative lyrics keep it) */
+#search-input::placeholder,#chat-input::placeholder,#chat-nick-input::placeholder{ color:var(--sw-secondary) !important; opacity:1; }
+.sync-q-empty,.chat-sys{ color:var(--sw-secondary) !important; }
+.shortcut-hint{ color:rgba(255,255,255,.75) !important; }
 </style>
 </body>
 </html>

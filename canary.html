@@ -5372,10 +5372,8 @@
         +   '<div id="chat-sync"><div class="sync-row1"><img id="sync-cover" alt=""><div class="sync-main"><div id="sync-title">🎧 一起听</div><div id="sync-sub">连接后显示大厅状态</div></div>'
         +   '<button id="sync-follow-btn" type="button">加入一起听</button></div>'
         +   '<div class="sync-row2"><div id="sync-owner-ctl"><button id="sync-pause-btn" type="button">暂停</button><button id="sync-skip-btn" type="button">切歌</button><button id="sync-clear-btn" type="button">清队列</button></div>'
-        +   '<span class="sync-spacer"></span><button id="sync-queue-btn" type="button">队列 0</button><button id="sync-pick-btn" type="button">🎵 点歌</button></div></div>'
+        +   '<span class="sync-spacer"></span><button id="sync-queue-btn" type="button">队列 0</button></div></div>'
         +   '<div id="chat-sync-queue"></div>'
-        +   '<div id="chat-pick"><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手，点歌到一起听" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
-        +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
         +   '<div id="chat-list"></div>'
 +   '<div id="chat-avatar-sheet"><div class="ava-sheet-card">'
 +   '<div class="ava-sheet-head"><span>设置头像</span><button id="ava-sheet-close" type="button" aria-label="关闭">×</button></div>'
@@ -5390,7 +5388,9 @@
         +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
         +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
-        +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button><button id="chat-request-song">🎧 点歌到一起听</button></div>'
+        +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title">点歌台</span><span class="pick-head-sub">四源搜索 · 点入一起听队列</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
+        +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
+        +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span><span class="act-sub">一起听</span></button><button id="chat-send-song" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg><span class="act-label">分享当前</span></button><button id="chat-request-song" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="2"/><rect x="17" y="14" width="4" height="7" rx="2"/></svg><span class="act-label">当前入队</span></button></div>'
         +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
         +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
         +   '<button id="chat-send-btn">发送</button></div>'
@@ -5916,7 +5916,7 @@
       function paintSongBtn(){
         var cur = state.currentTrack;
         sendSongBtn.disabled = !cur;
-        sendSongBtn.textContent = cur ? '🎵 发卡片到聊天室' : '🎵 先播一首再发卡片'; sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '';
+        sendSongBtn.querySelector('.act-label').textContent = cur ? '分享当前' : '先播一首'; sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
@@ -6073,14 +6073,22 @@
         if (!connected) return;
         sendSync({ t: 'sync_ping', id: ++pingSeq, clientTs: Date.now() });
       }
+      var clockInit = false;
       function onSyncPong(m){
         var rtt = Date.now() - m.clientTs;
         if (rtt < clockBestRtt) {
           clockBestRtt = rtt;
-          clockOffset = m.serverTs + rtt / 2 - Date.now();
+          var target = m.serverTs + rtt / 2 - Date.now();
+          if (!clockInit) { clockOffset = target; clockInit = true; }
+          else {
+            // Slew-limit offset changes: a jittery pong must not jump
+            // livePos and trigger an audible seek/rate flip （卡顿 fix).
+            var dOff = target - clockOffset;
+            clockOffset += Math.max(-60, Math.min(60, dOff));
+          }
         }
       }
-      setInterval(function(){ clockBestRtt = Math.max(clockBestRtt, 400); pingClock(); }, 30000);
+      setInterval(function(){ if (clockBestRtt !== Infinity) clockBestRtt = Math.max(clockBestRtt * 1.5, 250); pingClock(); }, 20000);
 
       function paintSync(){
         var cur = syncState && syncState.cur;
@@ -6098,7 +6106,7 @@
           }
         } else {
           titleEl.textContent = '🎧 一起听 · 等待点歌';
-          subEl.textContent = queue.length ? ('队列 ' + queue.length + ' 首') : '点下方「点歌到一起听」，全厅一起听同一首';
+          subEl.textContent = queue.length ? ('队列 ' + queue.length + ' 首') : '点下方「点歌」，全厅一起听同一首';
           coverEl.style.display = 'none'; coverEl.dataset.coverKey = '';
         }
         var fb = $id('sync-follow-btn');
@@ -6227,7 +6235,7 @@
         if (cur.id !== prevId || !minePlaying) { startHallTrack(); return; }
         if (!cur.playing && audioEl && !audioEl.paused) { try { audioEl.pause(); } catch(e){} }
         if (cur.playing && audioEl && audioEl.paused && !switchingTrack) {
-          seekToLive();
+          if (Math.abs(livePos() - audioEl.currentTime) > 2.5) seekToLive();
           var pr = audioEl.play(); if (pr && pr.catch) pr.catch(function(){});
         }
       }
@@ -6363,11 +6371,26 @@
         }
         pausedSince = 0;
         lastPlayingAt = now;
+        // Smooth drift correction （卡顿 fix 2026-12-11): the old loop
+        // hard-seeked at >1.5s and flipped rate +-5% every second. On a
+        // buffering mobile stream currentTime stalls while livePos walks
+        // on, so it seeked into unbuffered audio every tick, discarding
+        // the buffer each time — a seek-thrash stutter cycle. Now: freeze
+        // correction while buffering, seek only large drift with an 8s
+        // cooldown, otherwise a gentle proportional rate ramp.
         var drift = live - audioEl.currentTime;
-        if (Math.abs(drift) > 1.5) { seekToLive(); audioEl.playbackRate = 1; }
-        else if (drift > 0.3) audioEl.playbackRate = 1.05;
-        else if (drift < -0.3) audioEl.playbackRate = 0.95;
-        else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
+        var bufAhead = 0;
+        try { var bb = audioEl.buffered; if (bb && bb.length) bufAhead = bb.end(bb.length - 1) - audioEl.currentTime; } catch(e){}
+        var buffering = audioEl.readyState < 3 || audioEl.seeking || bufAhead < 0.8;
+        var rampRate = function(target){
+          var step = Math.max(-0.01, Math.min(0.01, target - audioEl.playbackRate));
+          if (Math.abs(step) > 0.0005) audioEl.playbackRate = +(audioEl.playbackRate + step).toFixed(4);
+        };
+        if (Math.abs(drift) > 5 && now - lastSyncSeekAt > 15000) { seekToLive(); audioEl.playbackRate = 1; }
+        else if (buffering) { if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1; }
+        else if (Math.abs(drift) > 2.5 && now - lastSyncSeekAt > 8000) { seekToLive(); audioEl.playbackRate = 1; }
+        else if (Math.abs(drift) <= 0.45 || (drift > 0.45 && bufAhead < 3)) rampRate(1);
+        else rampRate(1 + Math.max(-0.03, Math.min(0.03, drift * 0.025)));
         // Re-report duration if server value disagrees with our loaded track
         // (feeds the server's majority-correction; src-guarded).
         if (isFinite(audioEl.duration) && audioEl.duration > 0
@@ -6377,7 +6400,7 @@
       }, 1000);
       document.addEventListener('visibilitychange', function(){
         if (!document.hidden && following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) {
-          if (Math.abs(livePos() - audioEl.currentTime) > 1.5) seekToLive();
+          if (Math.abs(livePos() - audioEl.currentTime) > 2.5 && Date.now() - lastSyncSeekAt > 8000) seekToLive();
         }
       });
       // Intercept local auto-advance while following: server decides next.
@@ -6390,6 +6413,7 @@
 
       function setFollowing(on){
         following = on;
+        if (audioEl) { try { audioEl.preload = on ? 'auto' : 'metadata'; } catch(e){} }
         sendSync({ t: 'sync_follow', on: on });
         if (audioEl) audioEl.playbackRate = 1;
         paintSync();
@@ -6437,7 +6461,7 @@
         var cur = state.currentTrack;
         var b = $id('chat-request-song');
         b.disabled = !cur;
-        b.textContent = cur ? '🎧 点歌到一起听' : '🎧 先播一首再点歌'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
+        b.querySelector('.act-label').textContent = cur ? '当前入队' : '先播一首'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
       }
       setInterval(paintRequestBtn, 1500); paintRequestBtn();
 
@@ -6448,8 +6472,11 @@
       var pickPanel = $id('chat-pick'), pickInput = $id('pick-input'),
           pickResults = $id('pick-results'), pickStatus = $id('pick-status');
       var pickSeq = 0;
-      $id('sync-pick-btn').addEventListener('click', function(){
+      var pickBtn = $id('chat-pick-btn');
+      pickBtn.addEventListener('click', function(){
         var open = pickPanel.classList.toggle('show');
+        pickBtn.classList.toggle('on', open);
+        pickBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
         if (open) { try { pickInput.focus(); } catch(e){} }
       });
       function pickFetch(url){
@@ -8322,7 +8349,7 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 #chat-sync #sync-title{ font-size:13.5px; }
 #chat-sync #sync-sub{ font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:0; }
 #chat-sync #sync-follow-btn{ min-height:34px; padding:6px 13px; font-size:12.5px; }
-#chat-sync #sync-queue-btn,#chat-sync #sync-pick-btn{ flex:none; appearance:none; cursor:pointer; font:inherit;
+#chat-sync #sync-queue-btn{ flex:none; appearance:none; cursor:pointer; font:inherit;
   border:1px solid rgba(255,255,255,.35); background:rgba(18,19,16,.30); color:#fff;
   border-radius:999px; padding:5px 11px; font-size:12px; min-height:32px; }
 #chat-sync #sync-owner-ctl{ gap:6px; }
@@ -8835,6 +8862,52 @@ footer{ color:var(--sw-secondary) !important; }
 .ann-item-date{ color:var(--sw-entity) !important; font-weight:500; }
 .ann-item-body{ color:var(--sw-text) !important; }
 .ann-item:not(.latest){ opacity:.85 !important; }
+
+/* ===== 点歌入口下移输入栏 + 标签重做 (2026-12-11 Abe: 把点歌移到这个位置/
+   标签做好看点) Primary sage-gradient pill w/ SVG note; ghost secondaries;
+   pick panel moves into foot above action row (thumb zone). ===== */
+#chat-song-row{ display:flex; gap:8px; margin-bottom:9px; }
+#chat-song-row button{ appearance:none; cursor:pointer; font:inherit; display:flex; align-items:center;
+  justify-content:center; gap:6px; height:42px; border-radius:999px; white-space:nowrap;
+  -webkit-tap-highlight-color:transparent; transition:transform .12s ease,opacity .12s ease,background .12s ease; }
+#chat-song-row button:active{ transform:scale(.97); }
+#chat-song-row button svg{ width:17px; height:17px; flex:none; }
+#chat-pick-btn{ flex:1.25; border:none; color:#fff;
+  background:linear-gradient(120deg,#5F7A24,#7FA033 55%,#93A93E);
+  box-shadow:0 4px 14px rgba(110,138,42,.32), inset 0 1px 0 rgba(255,255,255,.25); }
+#chat-pick-btn .act-label{ font-size:15px; font-weight:750; letter-spacing:.14em; }
+#chat-pick-btn .act-sub{ font-size:11px; font-weight:600; letter-spacing:.08em; color:rgba(255,255,255,.82);
+  border-left:1px solid rgba(255,255,255,.35); padding-left:7px; }
+#chat-pick-btn.on{ background:linear-gradient(120deg,#4C631C,#68852A 55%,#7FA033);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.22); }
+#chat-send-song,#chat-request-song{ flex:1; border:1px solid var(--sw-hairline) !important;
+  background:var(--sw-well) !important; color:var(--sw-text) !important; }
+#chat-send-song .act-label,#chat-request-song .act-label{ font-size:13.5px; font-weight:650; letter-spacing:.03em; }
+#chat-send-song svg,#chat-request-song svg{ color:var(--sw-entity); width:16px; height:16px; }
+#chat-send-song:disabled,#chat-request-song:disabled{ opacity:1 !important; cursor:default;
+  background:transparent !important; border-style:dashed !important; color:var(--sw-tertiary) !important; }
+#chat-send-song:disabled svg,#chat-request-song:disabled svg{ color:var(--sw-tertiary); }
+#chat-send-song:disabled:active,#chat-request-song:disabled:active{ transform:none; }
+@media (prefers-color-scheme:dark){
+  #chat-pick-btn{ background:linear-gradient(120deg,#68852A,#7FA033 55%,#93A93E);
+    box-shadow:0 4px 14px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.18); }
+  #chat-pick-btn.on{ background:linear-gradient(120deg,#546E20,#68852A 55%,#7FA033); }
+}
+/* pick panel now lives in foot: card above action row */
+#chat-foot{ position:relative; }
+#chat-foot #chat-pick{ display:none; position:absolute; left:12px; right:12px; bottom:calc(100% + 8px);
+  z-index:30; padding:12px; border-radius:18px; border:1px solid var(--sw-hairline);
+  background:var(--sw-paper); box-shadow:var(--sw-modal-shadow); }
+#chat-foot #chat-pick.show{ display:block; }
+.pick-head{ display:flex; align-items:baseline; gap:8px; margin:0 2px 10px; }
+.pick-head-title{ font-size:15px; font-weight:750; letter-spacing:.1em; color:var(--sw-ink); }
+.pick-head-sub{ font-size:11.5px; color:var(--sw-secondary); letter-spacing:.02em; }
+#chat-foot .pick-search input{ background:var(--sw-paper) !important; border-radius:999px !important;
+  border:1px solid var(--sw-hairline) !important; height:40px; padding:0 15px; }
+#chat-foot #pick-go{ border-radius:999px; height:40px; padding:0 18px; letter-spacing:.08em; }
+#chat-foot #pick-results{ max-height:36vh; }
+#chat-foot .pick-row{ padding:8px 2px; }
+@media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
 </style>
 </body>
 </html>

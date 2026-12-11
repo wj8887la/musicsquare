@@ -8236,6 +8236,78 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 #search-input::placeholder,#chat-input::placeholder,#chat-nick-input::placeholder{ color:var(--sw-secondary) !important; opacity:1; }
 .sync-q-empty,.chat-sys{ color:var(--sw-secondary) !important; }
 .shortcut-hint{ color:rgba(255,255,255,.75) !important; }
+
+/* ===== HELL DETAIL FIX (Abe 最强修复细节): contrast/tap/leak sweep ===== */
+:root{ --sw-entity:#4F6B1E; --sw-lyric-dim:#727468; }
+@media (prefers-color-scheme:dark){ :root{ --sw-entity:#B5C76A; --sw-lyric-dim:#92957F; } }
+/* primary button was white-on-white in light (modal 创建 invisible) */
+.btn:not(.btn-secondary):not(.btn-ghost):not(.btn-icon){
+  background:var(--sw-ink) !important; color:var(--sw-paper) !important;
+  border:none !important; border-radius:999px !important; font-weight:600;
+  min-height:44px; padding:0 20px; box-shadow:none !important;
+}
+.btn:disabled,button:disabled{ opacity:.45 !important; cursor:not-allowed !important; }
+/* chat entry pill: frost+white was 2.25:1 */
+#chat-entry-pill{ background:var(--sw-highlight) !important; color:var(--sw-band) !important; min-height:40px; }
+/* lyrics inactive lines 2.41:1 -> readable dim, still subordinate */
+.lyrics-line{ color:var(--sw-lyric-dim) !important; }
+.lyrics-empty{ color:var(--sw-secondary) !important; }
+/* header support chip old blue-gray leak */
+.chip{ background:var(--sw-chip) !important; color:var(--sw-entity) !important; border:none !important; font-weight:600; }
+@media (prefers-color-scheme:dark){ .chip{ background:rgba(110,138,42,.22) !important; } }
+/* search-mini rows: source badge stacked vertically, title oversized */
+.search-mini-item .mini-title{ font-size:15px !important; }
+.mini-source{ white-space:nowrap !important; flex:none !important; color:var(--sw-secondary) !important; }
+.search-mini-item{ align-items:center !important; }
+/* cover placeholder disc purple/navy leak -> sage */
+.cover-disc{ background:radial-gradient(circle at 35% 35%,#93A93E,var(--sw-band) 70%) !important; }
+.cover-disc::before{ background:radial-gradient(circle,var(--sw-well) 0 18%,transparent 19%) !important; }
+.cover-placeholder{ background:var(--sw-well) !important; color:var(--sw-secondary) !important; }
+/* modal inputs navy leak + tap height */
+.modal input,.playlist-name-input,#playlist-name-input,.playlist-input{
+  background:var(--sw-well) !important; color:var(--sw-ink) !important;
+  border:1px solid var(--sw-hairline) !important; border-radius:12px !important;
+  min-height:44px; padding:0 14px; font-size:16px;
+}
+.modal input::placeholder,#playlist-name-input::placeholder{ color:var(--sw-secondary) !important; opacity:1; }
+.modal-desc{ color:var(--sw-secondary) !important; }
+.modal-actions button{ min-height:44px; }
+/* tap targets >=40 (44 where layout allows) */
+.lang-btn{ min-height:36px; min-width:40px; }
+.mv-pill,#quality-cycle-btn{ min-height:40px; }
+#fold-bar{ min-height:44px; }
+.chat-head-btn{ min-height:40px; min-width:40px; }
+.share-style-chip{ min-height:44px; padding:0 16px; }
+.track-item button{ min-width:38px; min-height:38px; }
+.shortcut-toggle-btn{ min-width:36px; min-height:36px; }
+.volume-slider{ height:28px; }
+.hist-chip{ min-height:36px; }
+.source-chip{ min-height:40px; }
+.playlist-tab,.seg-btn{ min-height:40px; }
+#chat-send-btn,#chat-emoji-btn,#chat-send-song,#chat-request-song{ min-height:40px; min-width:40px; }
+#chat-input,#chat-nick-input,#chat-claim-input{ min-height:40px; font-size:16px; }
+.sync-q-row button,#sync-owner-ctl button{ min-height:36px; }
+#sync-follow-btn{ min-height:40px; }
+/* footer + misc secondary text */
+footer{ color:var(--sw-secondary) !important; }
+.track-meta-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* chat safe-area + drawer shadow token */
+#chat-foot{ padding-bottom:env(safe-area-inset-bottom); }
+#chat-panel{ box-shadow:-12px 0 32px rgba(59,66,40,.14) !important; }
+@media (prefers-color-scheme:dark){ #chat-panel{ box-shadow:-12px 0 32px rgba(0,0,0,.45) !important; } }
+/* scrollbar thin sage */
+::-webkit-scrollbar{ width:8px; height:8px; }
+::-webkit-scrollbar-track{ background:transparent; }
+::-webkit-scrollbar-thumb{ border-radius:99px; }
+/* landscape phone: shrink cover so player fits */
+@media (max-height:500px) and (orientation:landscape){
+  .cover-wrapper{ width:150px !important; height:150px !important; }
+  .lyrics-container{ max-height:150px !important; }
+}
+@media (prefers-reduced-motion:reduce){
+  .cover-disc,#cover-img{ animation:none !important; }
+  *{ scroll-behavior:auto !important; }
+}
 </style>
 </body>
 </html>

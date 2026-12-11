@@ -5348,6 +5348,19 @@
       var nick = lsGet(LS_NICK);
       var ws = null, connected = false, connecting = false, reconnectDelay = 1000, reconnectTimer = null;
       var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false;
+      // Unread badge: persist last-read seq so refresh recounts only truly
+      // unread (seq > lastRead), never the whole history. First run (no
+      // stored value) baselines to current history max in welcome handler.
+      var LS_LASTREAD = 'samoye-chat-last-read-seq';
+      var lastReadSeq = parseInt(lsGet(LS_LASTREAD) || '0') || 0;
+      var lastReadKnown = lsGet(LS_LASTREAD) !== '';
+      var maxSeqSeen = lastReadSeq;
+      function markRead(){
+        unread = 0;
+        if (maxSeqSeen > lastReadSeq) lastReadSeq = maxSeqSeen;
+        lastReadKnown = true; lsSet(LS_LASTREAD, String(lastReadSeq));
+        paintUnread();
+      }
       var pendingClaim = '', nickRejected = false;
       var seenSeq = new Set();
 
@@ -5404,7 +5417,12 @@
       var statusLine = $id('chat-status'), unreadEl = $id('chat-unread'), sendSongBtn = $id('chat-send-song');
 
       function setStatus(s){ statusLine.textContent = s || ''; }
-      function paintUnread(){ unreadEl.textContent = unread > 99 ? '99+' : String(unread); unreadEl.style.display = unread ? 'block' : 'none'; }
+      function paintUnread(){
+        unreadEl.textContent = unread > 99 ? '99+' : String(unread);
+        unreadEl.style.display = unread ? 'block' : 'none';
+        pill.setAttribute('aria-label', unread ? ('聊天室，' + unread + ' 条未读消息') : '聊天室');
+        pill.classList.toggle('has-unread', unread > 0);
+      }
       function paintOnline(){ onlineEl.textContent = connected ? ('在线 ' + members.length + ' 人') : (closedHall ? '聊天室已关闭' : '未连接'); }
       // ---- Avatars: preset emoji set + uploaded image (server-stored,
       // served via /avatar/<uid>?v=<ts>). Ref: 'p:<id>' | 'i:<ts>' | null.
@@ -5759,7 +5777,9 @@
         attachLongPress(row, m);
         listEl.appendChild(row); trimList();
         if (panelOpen && stick) scrollBottom();
-        if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
+        if (m.seq && m.seq > maxSeqSeen) maxSeqSeen = m.seq;
+        if (panelOpen) { if (m.seq && m.seq > lastReadSeq) { lastReadSeq = m.seq; lastReadKnown = true; lsSet(LS_LASTREAD, String(lastReadSeq)); } }
+        else if (m.uid !== uid && m.seq && m.seq > lastReadSeq) { unread++; paintUnread(); }
       }
 
 
@@ -5846,6 +5866,11 @@
               myNick = m.nick; members = m.members || []; myOwner = !!m.owner;
               applyProfile(uid, m.avatar || null);
               listEl.textContent = ''; seenSeq = new Set();
+              if (!lastReadKnown) { // first run: old history is not unread
+                (m.history || []).forEach(function(h){ if (h.seq && h.seq > lastReadSeq) lastReadSeq = h.seq; });
+                maxSeqSeen = Math.max(maxSeqSeen, lastReadSeq); lastReadKnown = true;
+                lsSet(LS_LASTREAD, String(lastReadSeq));
+              }
               (m.history || []).forEach(renderMsg);
               sysLine('欢迎来到萨摩耶聊天室，文明聊天，点歌请发卡片');
               paintOnline(); paintMembers(); scrollBottom();
@@ -5922,14 +5947,14 @@
 
       function openPanel(){
         panelOpen = true; overlay.classList.add('open');
-        unread = 0; paintUnread();
+        markRead();
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
         else { nickbarEl.classList.remove('show'); footEl.classList.add('show'); connect(); }
         paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); }
+      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); markRead(); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);
@@ -6594,7 +6619,7 @@
 
       // Returning guests connect in background so unread badge works
       if (nick) setTimeout(connect, 2500);
-      window.__samoyeChat = { open: openPanel, close: closePanel, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
+      window.__samoyeChat = { open: openPanel, close: closePanel, unread: function(){ return unread; }, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
     })();
 
     /*chat-module-end*/
@@ -8439,7 +8464,12 @@ header.site-header,header{
   border:none !important; border-radius:999px !important; font-weight:600;
   box-shadow:0 8px 20px rgba(0,0,0,.08) !important;
 }
-#chat-unread,.chat-unread{ background:var(--sw-highlight) !important; color:var(--sw-band) !important; }
+#chat-unread,.chat-unread{ top:1px !important; right:1px !important; background:#D64541 !important; color:#fff !important;
+  border:1.5px solid var(--sw-paper,#fff); box-shadow:0 2px 8px rgba(214,69,65,.45);
+  min-width:18px; height:18px; line-height:15px; font-size:10.5px; letter-spacing:.01em; }
+#chat-entry-pill.has-unread .chat-unread{ animation:chat-unread-pulse 2.2s ease-in-out infinite; }
+@keyframes chat-unread-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.14); } }
+@media (prefers-reduced-motion:reduce){ #chat-entry-pill.has-unread .chat-unread{ animation:none; } }
 
 /* Cards: paper, 20 radius, hairline, no shadow */
 .panel{

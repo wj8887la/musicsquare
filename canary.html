@@ -8699,7 +8699,7 @@ footer{ color:var(--sw-secondary) !important; }
     el.hidden=false;
   }
   function beat(){
-    if(document.hidden) return;
+    // Abe 口径: 页面开着就算在线, 后台/锁屏也继续心跳 (窗口 300s 兜节流)
     fetch(base+'/presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:uid}),keepalive:true})
       .then(function(r){ if(!r.ok) throw 0; return r.json(); })
       .then(function(d){ if(d&&d.ok&&typeof d.online==='number'){ online=Math.max(1,d.online); paint(); } })

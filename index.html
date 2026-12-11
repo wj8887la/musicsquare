@@ -3960,6 +3960,9 @@
     }
 
     function prefetchNext(){
+      // LT round-2: while following the hall, local-list prefetch only
+      // competes for bandwidth/API with the playing lossless stream.
+      if(window.__samoyeFollowing) return;
       try{
         if(state.playMode==='single')return;
         const list=getActiveList(); if(!list.length)return;
@@ -5124,7 +5127,7 @@
       });
       // gray: frame-rate lyric sync while playing (timeupdate alone visibly lags)
       let lyricRaf=0;
-      function lyricTick(){ updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
+      function lyricTick(){ if(!window.__samoyeChatOpen) updateLyricsHighlight(dom.audio.currentTime||0); if(!dom.audio.paused&&!dom.audio.ended){ lyricRaf=requestAnimationFrame(lyricTick); } else { lyricRaf=0; } }
       dom.audio.addEventListener('play',()=>{ if(!lyricRaf) lyricRaf=requestAnimationFrame(lyricTick); });
       dom.audio.addEventListener('pause',()=>{ if(lyricRaf){ cancelAnimationFrame(lyricRaf); lyricRaf=0; } });
       dom.audio.addEventListener('pause',()=>{
@@ -5336,7 +5339,7 @@
     /* ===== Samoye chatroom P0+P1 (2026-12-10, canary) =====
        Single hall, guest identity, text + song cards. Backend: samoye-chat
        Worker + Hall DO. CHAT_BASE is the only hostname knob — move it to an
-       isolated domain before public launch. Listen-together single-hall sync added 2026-12-11 (canary). */
+       isolated domain before public launch. Listen-together removed 2026-12-11 (compatibility). */
     (function(){
       var CHAT_BASE = 'https://chat.samoye.bond';
       try { CHAT_BASE = localStorage.getItem('samoye-chat-base') || CHAT_BASE; } catch(e){}
@@ -5347,7 +5350,20 @@
       if (!uid) { uid = 'u-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36); lsSet(LS_UID, uid); }
       var nick = lsGet(LS_NICK);
       var ws = null, connected = false, connecting = false, reconnectDelay = 1000, reconnectTimer = null;
-      var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false;
+      var unread = 0, panelOpen = false, members = [], myNick = nick, closedHall = false, kicked = false, myOwner = false;
+      // Unread badge: persist last-read seq so refresh recounts only truly
+      // unread (seq > lastRead), never the whole history. First run (no
+      // stored value) baselines to current history max in welcome handler.
+      var LS_LASTREAD = 'samoye-chat-last-read-seq';
+      var lastReadSeq = parseInt(lsGet(LS_LASTREAD) || '0') || 0;
+      var lastReadKnown = lsGet(LS_LASTREAD) !== '';
+      var maxSeqSeen = lastReadSeq;
+      function markRead(){
+        unread = 0;
+        if (maxSeqSeen > lastReadSeq) lastReadSeq = maxSeqSeen;
+        lastReadKnown = true; lsSet(LS_LASTREAD, String(lastReadSeq));
+        paintUnread();
+      }
       var pendingClaim = '', nickRejected = false;
       var seenSeq = new Set();
 
@@ -5369,10 +5385,6 @@
         +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
         +   '<div id="chat-members"></div>'
         +   '<div id="chat-announce"></div>'
-        +   '<div id="chat-sync"><img id="sync-cover" alt=""><div class="sync-main"><div id="sync-title">🎧 一起听</div><div id="sync-sub">连接后显示大厅状态</div></div>'
-        +   '<div id="sync-owner-ctl"><button id="sync-pause-btn" type="button">暂停</button><button id="sync-skip-btn" type="button">切歌</button><button id="sync-clear-btn" type="button">清队列</button></div>'
-        +   '<button id="sync-queue-btn" type="button">队列 0</button><button id="sync-follow-btn" type="button">加入一起听</button></div>'
-        +   '<div id="chat-sync-queue"></div>'
         +   '<div id="chat-list"></div>'
 +   '<div id="chat-avatar-sheet"><div class="ava-sheet-card">'
 +   '<div class="ava-sheet-head"><span>设置头像</span><button id="ava-sheet-close" type="button" aria-label="关闭">×</button></div>'
@@ -5382,12 +5394,14 @@
 +   '<button id="ava-reset-btn" type="button">恢复默认头像</button>'
 +   '<div class="ava-hint">上传图片会自动裁成方形小图，只存在聊天室里</div>'
 +   '</div></div>'
-        +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
+        +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、发卡分享。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
         +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
         +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
         +   '<input id="chat-claim-input" maxlength="16" placeholder="站长认领码（在管理空间生成）" autocomplete="off" autocapitalize="characters" spellcheck="false" style="display:none">'
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
-        +   '<div id="chat-foot"><div id="chat-song-row"><button id="chat-send-song">🎵 发当前歌曲到聊天室</button><button id="chat-request-song">🎧 点歌到一起听</button></div>'
+        +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title" id="pick-head-title">发卡到聊天室</span><span class="pick-head-sub" id="pick-head-sub">选一首发卡片 · 也可搜索</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
+        +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
+        +   '<div id="chat-song-row"><button id="chat-send-song" type="button" aria-label="发卡到聊天室" title="发卡到聊天室"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="m10 12.5 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg><span class="act-label">发卡到聊天室</span></button></div>'
         +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
         +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
         +   '<button id="chat-send-btn">发送</button></div>'
@@ -5401,7 +5415,12 @@
       var statusLine = $id('chat-status'), unreadEl = $id('chat-unread'), sendSongBtn = $id('chat-send-song');
 
       function setStatus(s){ statusLine.textContent = s || ''; }
-      function paintUnread(){ unreadEl.textContent = unread > 99 ? '99+' : String(unread); unreadEl.style.display = unread ? 'block' : 'none'; }
+      function paintUnread(){
+        unreadEl.textContent = unread > 99 ? '99+' : String(unread);
+        unreadEl.style.display = unread ? 'block' : 'none';
+        pill.setAttribute('aria-label', unread ? ('聊天室，' + unread + ' 条未读消息') : '聊天室');
+        pill.classList.toggle('has-unread', unread > 0);
+      }
       function paintOnline(){ onlineEl.textContent = connected ? ('在线 ' + members.length + ' 人') : (closedHall ? '聊天室已关闭' : '未连接'); }
       // ---- Avatars: preset emoji set + uploaded image (server-stored,
       // served via /avatar/<uid>?v=<ts>). Ref: 'p:<id>' | 'i:<ts>' | null.
@@ -5547,6 +5566,65 @@
         var d = document.createElement('div'); d.className = 'chat-sys'; d.textContent = text;
         listEl.appendChild(d); trimList(); if (panelOpen) scrollBottom();
       }
+
+      // ---- Song-card cover chain (2026-12-11 fix: QQ album_pic is http://,
+      // server used to drop non-https covers -> placeholder disc. Chain:
+      // https-upgraded direct -> /img proxy -> borrow NetEase cover by
+      // title+artist -> placeholder disc only as last resort.)
+      function normCover(u){ return (typeof u === 'string') ? u.replace(/^http:\/\//i, 'https://') : ''; }
+      var borrowCache = {};
+      function borrowCover(title, artist){
+        var key = (title || ''); // shared per title: one borrow serves all versions
+        if (borrowCache[key]) return borrowCache[key];
+        var q = encodeURIComponent((title || '').trim());
+        borrowCache[key] = fetch('https://api.qijieya.cn/meting/?server=netease&type=search&id=' + q)
+          .then(function(r){ return r.json(); })
+          .then(function(arr){
+            if (Array.isArray(arr)) for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].pic) return normCover(arr[i].pic);
+            return '';
+          }).catch(function(){ return ''; });
+        return borrowCache[key];
+      }
+      // Paint cover into an <img>; onFail() when every source is dead.
+      function paintCoverImg(img, track, onFail){
+        var raw = (track && track.cover) || '';
+        var https = normCover(raw);
+        var tries = [];
+        if (https) tries.push(https);
+        if (https) tries.push('https://music.samoye.bond/img?u=' + encodeURIComponent(https));
+        if (raw && raw !== https) tries.push('https://music.samoye.bond/img?u=' + encodeURIComponent(raw));
+        var i = 0;
+        function next(){
+          if (i < tries.length) { img.src = tries[i++]; return; }
+          borrowCover(track && track.title, track && track.artist).then(function(b){
+            if (b && tries.indexOf(b) < 0) { tries.push(b, 'https://music.samoye.bond/img?u=' + encodeURIComponent(b)); next(); }
+            else if (onFail) onFail();
+          });
+        }
+        img.onerror = next;
+        next();
+      }
+      // Before sending a card/request: fill cover if missing (QQ/JOOX search
+      // rows have cover=null until details load), normalize to https.
+      function ensureCover(track){
+        if (!track) return Promise.resolve(track);
+        if (track.cover) { track.cover = normCover(track.cover); return Promise.resolve(track); }
+        var p = Promise.resolve();
+        if (typeof ensureTrackDetails === 'function') {
+          p = Promise.race([
+            Promise.resolve().then(function(){ return ensureTrackDetails(track); }).catch(function(){}),
+            new Promise(function(res){ setTimeout(res, 4000); })
+          ]);
+        }
+        return p.then(function(){
+          if (track.cover) { track.cover = normCover(track.cover); return track; }
+          return borrowCover(track.title, track.artist).then(function(b){
+            if (b) track.cover = b;
+            return track;
+          });
+        });
+      }
+
       function trimList(){ while (listEl.children.length > 220) listEl.removeChild(listEl.firstChild); }
       function fmtTime(ts){ var d = new Date(ts); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); }
 
@@ -5660,15 +5738,9 @@
         }
         if (m.kind === 'card' && m.track) {
           var card = document.createElement('div'); card.className = 'chat-card'; card.title = '点击播放';
-          var cover = m.track.cover || '';
-          if (/^https:\/\//i.test(cover)) {
-            var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
-            img.src = cover;
-            img.onerror = function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); };
-            card.appendChild(img);
-          } else {
-            var disc = document.createElement('div'); disc.className = 'cc-disc'; card.appendChild(disc);
-          }
+          var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
+          card.appendChild(img);
+          paintCoverImg(img, m.track, function(){ var d = document.createElement('div'); d.className = 'cc-disc'; img.replaceWith(d); });
           var main = document.createElement('div'); main.className = 'cc-main';
           var ct = document.createElement('div'); ct.className = 'cc-title'; ct.textContent = m.track.title || '';
           var ca = document.createElement('div'); ca.className = 'cc-artist';
@@ -5678,14 +5750,6 @@
           var play = document.createElement('div'); play.className = 'cc-play';
           play.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
           card.appendChild(play);
-          var qbtn = document.createElement('button');
-          qbtn.className = 'cc-queue'; qbtn.type = 'button'; qbtn.title = '点到一起听队列'; qbtn.textContent = '🎧';
-          qbtn.addEventListener('click', function(ev){
-            ev.stopPropagation();
-            var tr2 = deserializeTrack(m.track);
-            if (tr2) requestSong(tr2);
-          });
-          card.appendChild(qbtn);
           card.addEventListener('click', function(){
             var track = deserializeTrack(m.track);
             if (!track) { showToast('这首歌信息不完整'); return; }
@@ -5703,7 +5767,9 @@
         attachLongPress(row, m);
         listEl.appendChild(row); trimList();
         if (panelOpen && stick) scrollBottom();
-        if (!panelOpen && m.uid !== uid) { unread++; paintUnread(); }
+        if (m.seq && m.seq > maxSeqSeen) maxSeqSeen = m.seq;
+        if (panelOpen) { if (m.seq && m.seq > lastReadSeq) { lastReadSeq = m.seq; lastReadKnown = true; lsSet(LS_LASTREAD, String(lastReadSeq)); } }
+        else if (m.uid !== uid && m.seq && m.seq > lastReadSeq) { unread++; paintUnread(); }
       }
 
 
@@ -5790,21 +5856,18 @@
               myNick = m.nick; members = m.members || []; myOwner = !!m.owner;
               applyProfile(uid, m.avatar || null);
               listEl.textContent = ''; seenSeq = new Set();
+              if (!lastReadKnown) { // first run: old history is not unread
+                (m.history || []).forEach(function(h){ if (h.seq && h.seq > lastReadSeq) lastReadSeq = h.seq; });
+                maxSeqSeen = Math.max(maxSeqSeen, lastReadSeq); lastReadKnown = true;
+                lsSet(LS_LASTREAD, String(lastReadSeq));
+              }
               (m.history || []).forEach(renderMsg);
-              sysLine('欢迎来到萨摩耶聊天室，文明聊天，点歌请发卡片');
+              sysLine('欢迎来到萨摩耶聊天室，文明聊天，发卡分享好歌');
               paintOnline(); paintMembers(); scrollBottom();
               setAnnouncements(m.announcements || [], false);
-              if (m.sync) applySync(m.sync, true);
-              for (var pi = 0; pi < 5; pi++) setTimeout(pingClock, pi * 300);
-              if (following) sendSync({ t: 'sync_follow', on: true });
               if (panelOpen && announceExpanded) markAnnSeen();
             } else if (m.t === 'announce') { setAnnouncements(m.announcements || [], true); if (panelOpen) sysLine('📢 官方发布了新公告'); }
             else if (m.t === 'announce_delete') { setAnnouncements(m.announcements || [], false); }
-            else if (m.t === 'sync') { applySync(m.sync, false); }
-            else if (m.t === 'sync_next') { if (m.sync) applySync(m.sync, false); preResolveNext(); }
-            else if (m.t === 'sync_notice') { sysLine(m.text || ''); }
-            else if (m.t === 'sync_queued') { showToast('已加入一起听队列，第 ' + m.position + ' 首'); }
-            else if (m.t === 'sync_pong') { onSyncPong(m); }
             else if (m.t === 'msg') { renderMsg(m); }
             else if (m.t === 'presence') { members = m.members || [];
               members.forEach(function(mm){ if (mm.uid === uid) return; if (mm.avatar) avatarMap[mm.uid] = mm.avatar; else delete avatarMap[mm.uid]; });
@@ -5819,12 +5882,12 @@
               if (replyTarget && replyTarget.seq === m.seq) setReply(null);
             }
             else if (m.t === 'clear') { listEl.textContent = ''; seenSeq = new Set(); setReply(null); sysLine('站长已清屏'); }
-            else if (m.t === 'closed') { closedHall = true; stopSyncLocal(); sysLine('聊天室已关闭'); paintOnline(); }
+            else if (m.t === 'closed') { closedHall = true; sysLine('聊天室已关闭'); paintOnline(); }
             else if (m.t === 'kicked') { kicked = true; sysLine(m.text || '你已被移出聊天室'); showToast(m.text || '你已被移出聊天室'); }
           };
           ws.onclose = function(ev){
             connected = false; connecting = false; paintOnline();
-            if (ev.code === 4001) { closedHall = true; stopSyncLocal(); paintOnline(); return; }
+            if (ev.code === 4001) { closedHall = true; paintOnline(); return; }
             if (ev.code === 4002 || ev.code === 4003) { kicked = true; return; }
             if (ev.code === 1006) { lsSet(LS_TOKEN, ''); }
             scheduleReconnect();
@@ -5857,23 +5920,41 @@
       document.addEventListener('visibilitychange', function(){ if (!document.hidden && nick && !connected) connect(); });
       window.addEventListener('online', function(){ if (nick && !connected) connect(); });
 
+      // Recently-played log for the 发卡 picker (chat-module local; the
+      // player itself keeps no history). Observed via paintSongBtn tick.
+      var LS_RECENT = 'samoye-recent-tracks', lastRecentUid = '';
+      function recordRecent(cur){
+        if (!cur || !cur.uid || cur.uid === lastRecentUid) return;
+        lastRecentUid = cur.uid;
+        try {
+          var slim = serializeTrack(cur); if (!slim) return;
+          var arr = JSON.parse(lsGet(LS_RECENT) || '[]');
+          if (!Array.isArray(arr)) arr = [];
+          arr = arr.filter(function(x){ return x && x.uid !== slim.uid; });
+          arr.unshift(slim);
+          lsSet(LS_RECENT, JSON.stringify(arr.slice(0, 12)));
+        } catch(e){}
+      }
       function paintSongBtn(){
         var cur = state.currentTrack;
-        sendSongBtn.disabled = !cur;
-        sendSongBtn.textContent = cur ? '🎵 发卡片到聊天室' : '🎵 先播一首再发卡片'; sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '';
+        recordRecent(cur);
+        // 发卡 is always usable: playing -> one-tap send current;
+        // nothing playing -> opens the card picker sheet.
+        sendSongBtn.disabled = false;
+        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '选一首歌发卡到聊天室';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
       function openPanel(){
-        panelOpen = true; overlay.classList.add('open');
-        unread = 0; paintUnread();
+        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open');
+        markRead();
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
         else { nickbarEl.classList.remove('show'); footEl.classList.add('show'); connect(); }
         paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; overlay.classList.remove('open'); }
+      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); markRead(); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);
@@ -5922,6 +6003,10 @@
         if (!track) { showToast('先选一首歌'); return; }
         if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
         if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
+        ensureCover(track).then(function(){ sendCardNow(track); });
+      }
+      function sendCardNow(track){
+        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再发'); return; }
         var slim = serializeTrack(track);
         if (!slim) { showToast('这首歌信息不完整'); return; }
         var cardPayload = { t: 'card', track: slim };
@@ -5929,7 +6014,10 @@
         ws.send(JSON.stringify(cardPayload));
         if (!panelOpen) openPanel();
       }
-      sendSongBtn.addEventListener('click', function(){ sendCard(state.currentTrack); });
+      sendSongBtn.addEventListener('click', function(){
+        if (state.currentTrack) { sendCard(state.currentTrack); return; }
+        togglePickPanel();
+      });
 
       // ---- Emoji panel: curated grid + recent (localStorage), insert at cursor.
       var EMOJIS = ['😀','😄','😁','😆','😅','🤣','😂','🙂','😉','😊','😍','🥰','😘','😋','😎','🤔','😐','😴','🥱','😢','😭','😤','😡','🥺','😳','🤯','🥳','😇','🤗','🫡','👍','👏','🙏','💪','🔥','❤️','💔','🎵','🎶','🎧','🎤','🐶','🐱','🌙','⭐','✨','🍻','☕','🌸'];
@@ -5985,393 +6073,145 @@
       });
 
 
-      // ---- Listen-together （一起听） single-hall sync (2026-12-11) ----
-      // Server anchors {track, startedAt, anchorPos, playing, queue}; each
-      // client resolves its own stream and plays locally. Drift loop keeps
-      // followers aligned; leaving follow mode is always one tap.
-      var syncState = null, following = false, myOwner = false;
-      var clockOffset = 0, clockBestRtt = Infinity, pingSeq = 0;
-      var syncStartToken = 0, switchingTrack = false, lastSyncSeekAt = 0;
-      // Bug-fix state (2026-12-11 soak): explicit user-pause intent + hardened
-      // fallback. pausedSince/lastPlayingAt gate the heuristic; hallSrcAtStart
-      // guards against reporting the previous track's residual duration.
-      var pausedSince = 0, lastPlayingAt = 0, lastPlayTryAt = 0, lastEndedNudgeAt = 0;
-      var hallSrcAtStart = '', hallRetries = {}, msHooked = false, lastDurReportAt = 0;
-      var preResolved = {}; // qid -> track object with audioUrl warmed
-      var sleepArmedAt = 0; // last time the sleep-timer label was seen armed
-      var syncBar = $id('chat-sync'), syncQueueEl = $id('chat-sync-queue');
-      var audioEl = document.getElementById('audio');
-
-      function serverNow(){ return Date.now() + clockOffset; }
-      function livePos(){
-        if (!syncState || !syncState.cur) return 0;
-        var c = syncState.cur;
-        return c.playing ? c.anchorPos + Math.max(0, (serverNow() - c.startedAt) / 1000) : c.anchorPos;
+      // ---- 发卡选歌面板: choose from recent/favorites or search all
+      // four sources without leaving the chatroom, send as a song card.
+      // （点歌台已于 2026-12-11 按 Abe 指示删除，不转本地点播。）
+      var pickPanel = $id('chat-pick'), pickInput = $id('pick-input'),
+          pickResults = $id('pick-results'), pickStatus = $id('pick-status');
+      var pickSeq = 0;
+      function paintPickToggle(){
+        var open = pickPanel.classList.contains('show');
+        sendSongBtn.classList.toggle('on', open);
+        sendSongBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
-      function sendSync(obj){ if (connected && ws) { try { ws.send(JSON.stringify(obj)); } catch(e){} } }
-      function pingClock(){
-        if (!connected) return;
-        sendSync({ t: 'sync_ping', id: ++pingSeq, clientTs: Date.now() });
+      function togglePickPanel(){
+        var opening = !pickPanel.classList.contains('show');
+        pickPanel.classList.toggle('show', opening);
+        paintPickToggle();
+        if (opening && !pickInput.value.trim()) paintCardHome();
+        if (opening) { try { pickInput.focus(); } catch(e){} }
       }
-      function onSyncPong(m){
-        var rtt = Date.now() - m.clientTs;
-        if (rtt < clockBestRtt) {
-          clockBestRtt = rtt;
-          clockOffset = m.serverTs + rtt / 2 - Date.now();
-        }
+      function pickFetch(url){
+        return Promise.race([
+          fetch(url).then(function(r){ return r.json(); }),
+          new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')); }, 12000); })
+        ]);
       }
-      setInterval(function(){ clockBestRtt = Math.max(clockBestRtt, 400); pingClock(); }, 30000);
-
-      function paintSync(){
-        var cur = syncState && syncState.cur;
-        var queue = (syncState && syncState.queue) || [];
-        syncBar.classList.add('show');
-        var titleEl = $id('sync-title'), subEl = $id('sync-sub'), coverEl = $id('sync-cover');
-        if (cur) {
-          titleEl.textContent = (cur.playing ? '🎧 一起听 · ' : '⏸ 一起听已暂停 · ') + (cur.track.title || '');
-          subEl.textContent = (cur.track.artist || '') + ' · ' + cur.nick + ' 点的 · ' + (syncState.followers || 0) + ' 人跟随 · 队列 ' + queue.length + ' 首' + (following ? '' : ' · 你未跟随');
-          if (cur.track.cover && /^https:\/\//i.test(cur.track.cover)) { coverEl.src = cur.track.cover; coverEl.style.display = 'block'; }
-          else coverEl.style.display = 'none';
-        } else {
-          titleEl.textContent = '🎧 一起听 · 等待点歌';
-          subEl.textContent = queue.length ? ('队列 ' + queue.length + ' 首') : '点下方「点歌到一起听」，全厅一起听同一首';
-          coverEl.style.display = 'none';
-        }
-        var fb = $id('sync-follow-btn');
-        fb.textContent = following ? '退出跟随' : '加入一起听';
-        fb.classList.toggle('on', following);
-        $id('sync-queue-btn').textContent = '队列 ' + queue.length;
-        $id('sync-owner-ctl').style.display = myOwner ? 'flex' : 'none';
-        if (myOwner) $id('sync-pause-btn').textContent = (cur && cur.playing) ? '暂停' : '继续';
-        // queue list
-        syncQueueEl.textContent = '';
-        if (!queue.length) {
-          var e = document.createElement('div'); e.className = 'sync-q-empty'; e.textContent = '队列空空的，来点一首吧';
-          syncQueueEl.appendChild(e);
-        }
-        queue.forEach(function(q, i){
-          var row = document.createElement('div'); row.className = 'sync-q-row';
-          var n = document.createElement('span'); n.className = 'sync-q-idx'; n.textContent = (i + 1) + '.';
-          var t = document.createElement('span'); t.className = 'sync-q-title';
-          t.textContent = (q.track.title || '') + (q.track.artist ? ' — ' + q.track.artist : '');
-          var by = document.createElement('span'); by.className = 'sync-q-by'; by.textContent = q.nick;
-          row.appendChild(n); row.appendChild(t); row.appendChild(by);
-          if (myOwner) {
-            var rm = document.createElement('button'); rm.className = 'sync-q-rm'; rm.type = 'button'; rm.textContent = '×'; rm.title = '移出队列';
-            rm.addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'remove', qid: q.qid }); });
-            row.appendChild(rm);
+      function pickSearch(kw){
+        var jobs = [
+          pickFetch('https://api.qijieya.cn/meting/?server=netease&type=search&id=' + encodeURIComponent(kw)).then(function(arr){
+            return (Array.isArray(arr) ? arr : []).map(function(it){
+              var id = ''; try { id = new URL(it.url).searchParams.get('id') || ''; } catch(e){}
+              return id ? { uid:'netease-'+id, source:'netease', songid:id, keyword:kw, title:it.name||'', artist:it.artist||'', album:'', cover:it.pic||null } : null;
+            });
+          }),
+          pickFetch('https://tang.api.s01s.cn/music_open_api.php?msg=' + encodeURIComponent(kw) + '&type=json').then(function(json){
+            var data = Array.isArray(json) ? json : (Array.isArray(json && json.data) ? json.data : []);
+            return data.map(function(it, idx){
+              return it.song_mid ? { uid:'qq-'+it.song_mid, source:'qq', displayIndex:idx+1, keyword:kw, qqSearchKey:kw, qqIndex:idx+1,
+                qqId:it.song_mid, songid:it.song_mid, songMid:it.song_mid, title:it.song_title||'', artist:it.singer_name||'', album:'', cover:null, pay:it.pay||null } : null;
+            });
+          }),
+          pickFetch('https://oiapi.net/api/Kuwo?msg=' + encodeURIComponent(kw) + '&page=1&limit=15').then(function(json){
+            var data = (json && json.data && (json.data.items || json.data)) || [];
+            if (!Array.isArray(data)) data = [];
+            return data.map(function(it, idx){
+              var rid = (it.rid == null ? '' : String(it.rid));
+              return rid ? { uid:'kuwo-'+rid, source:'kuwo', displayIndex:idx+1, keyword:kw, songid:rid,
+                title:it.song||'', artist:it.singer||'', album:it.album||'', cover:it.picture||null } : null;
+            });
+          }),
+          pickFetch('https://apicx.asia/api/joox_music?msg=' + encodeURIComponent(kw) + '&token=' + (typeof JOOX_TOKEN !== 'undefined' ? JOOX_TOKEN : '') + '&br=4').then(function(json){
+            var songs = (json && json.code === 200 && json.data && Array.isArray(json.data.songs)) ? json.data.songs : [];
+            return songs.map(function(it, idx){
+              var mid = it.songmid || '', sid = it['歌曲ID'] || mid || (idx+1);
+              return { uid:'joox-'+(mid||sid), source:'joox', displayIndex:idx+1, keyword:kw, jooxIndex:idx+1, songid:sid, songMid:mid,
+                title:it['歌曲名称']||'', artist:it['歌手']||'', album:it['专辑']||'', cover:null };
+            });
+          })
+        ];
+        return Promise.allSettled(jobs).then(function(rs){
+          var seen = {}, out = [];
+          // interleave sources round-robin, dedupe same title|artist
+          var lists = rs.map(function(r){ return r.status === 'fulfilled' ? r.value.filter(Boolean) : []; });
+          for (var i = 0; out.length < 16; i++) {
+            var progressed = false;
+            for (var j = 0; j < lists.length; j++) {
+              var t = lists[j][i]; if (!t) continue; progressed = true;
+              var key = (t.title||'').toLowerCase() + '|' + (t.artist||'').toLowerCase();
+              if (seen[key]) continue; seen[key] = 1; out.push(t);
+              if (out.length >= 16) break;
+            }
+            if (!progressed) break;
           }
-          syncQueueEl.appendChild(row);
+          return out;
         });
       }
-
-      // True only when the <audio> element is really loaded with the hall
-      // track. state.currentTrack flips synchronously in playTrack while the
-      // src swaps async — without this, reportDuration() read the PREVIOUS
-      // track's residual duration and the server locked it in (soak Bug 2).
-      function srcIsHallTrack(){
-        if (!syncState || !syncState.cur || !audioEl || !audioEl.currentSrc) return false;
-        if (!state.currentTrack || state.currentTrack.uid !== syncState.cur.track.uid) return false;
-        if (audioEl.currentSrc !== hallSrcAtStart) return true;
-        return !!(state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl);
+      function pickSection(label){
+        var d = document.createElement('div'); d.className = 'pick-sec'; d.textContent = label;
+        pickResults.appendChild(d);
       }
-      function reportDuration(){
-        if (!syncState || !syncState.cur || !audioEl || switchingTrack) return;
-        if (!srcIsHallTrack() || audioEl.ended) return;
-        var d = audioEl.duration;
-        if (isFinite(d) && d > 0) {
-          lastDurReportAt = Date.now();
-          sendSync({ t: 'sync_duration', id: syncState.cur.id, duration: Math.round(d) });
-        }
-      }
-      // Report duration only when the server lacks it or disagrees (>2s).
-      // Kuwo (and any slow-metadata source) often has duration=NaN at
-      // waitReady time; loadedmetadata/durationchange below catch it later.
-      // Without this the server duration stayed 0 and the hall never
-      // auto-advanced (hell-test Bug 1).
-      function maybeReportDuration(){
-        if (!following || !syncState || !syncState.cur || !audioEl) return;
-        if (!isFinite(audioEl.duration) || audioEl.duration <= 0) return;
-        var sd = syncState.cur.duration || 0;
-        if (!sd || Math.abs(audioEl.duration - sd) > 2) reportDuration();
-      }
-      if (audioEl) {
-        audioEl.addEventListener('loadedmetadata', maybeReportDuration);
-        audioEl.addEventListener('durationchange', maybeReportDuration);
-        audioEl.addEventListener('canplay', maybeReportDuration);
-      }
-      function seekToLive(){
-        if (!audioEl || !syncState || !syncState.cur) return;
-        var target = livePos();
-        if (isFinite(audioEl.duration) && audioEl.duration > 0) target = Math.min(target, Math.max(0, audioEl.duration - 0.3));
-        try { audioEl.currentTime = target; lastSyncSeekAt = Date.now(); } catch(e){}
-      }
-      function startHallTrack(){
-        if (!syncState || !syncState.cur) return;
-        var cur = syncState.cur;
-        var token = ++syncStartToken;
-        var track = preResolved[cur.id] || deserializeTrack(cur.track);
-        if (!track) { showToast('大厅这首歌信息不完整'); return; }
-        if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
-        // Rejoin fast path: same hall track already loaded (rapid
-        // follow/unfollow toggling used to reload the stream every time and
-        // took ~60s to reconverge). Seek straight to live position.
-        if (audioEl && state.currentTrack && state.currentTrack.uid === cur.track.uid
-            && state.currentTrack.audioUrl && audioEl.src === state.currentTrack.audioUrl
-            && audioEl.readyState >= 2 && !audioEl.ended) {
-          hallSrcAtStart = '';
-          seekToLive();
-          if (cur.playing) { var pf = audioEl.play(); if (pf && pf.catch) pf.catch(function(){}); }
-          else { try { audioEl.pause(); } catch(e){} }
-          maybeReportDuration();
+      function paintCardHome(){
+        pickResults.textContent = '';
+        var recent = [];
+        try { recent = JSON.parse(lsGet(LS_RECENT) || '[]'); } catch(e){}
+        if (!Array.isArray(recent)) recent = [];
+        recent = recent.map(function(x){ return deserializeTrack(x); }).filter(Boolean);
+        var favs = (state.favorites || []).slice(0, 20);
+        var seen = {};
+        recent = recent.filter(function(t){ if (seen[t.uid]) return false; seen[t.uid] = 1; return true; });
+        favs = favs.filter(function(t){ if (seen[t.uid]) return false; seen[t.uid] = 1; return true; });
+        if (!recent.length && !favs.length) {
+          pickStatus.textContent = '暂无最近播放和收藏，搜一首发卡吧';
           return;
         }
-        switchingTrack = true;
-        pausedSince = 0; lastPlayingAt = Date.now();
-        hallSrcAtStart = audioEl ? (audioEl.currentSrc || '') : '';
-        var p = playTrack(track);
-        var tries = 0;
-        (function waitReady(){
-          if (token !== syncStartToken || !following) { switchingTrack = false; return; }
-          tries++;
-          if (audioEl && audioEl.readyState >= 2 && !audioEl.paused && srcIsHallTrack()) {
-            switchingTrack = false;
-            seekToLive();
-            reportDuration();
-            if (syncState && syncState.cur && !syncState.cur.playing) { try { audioEl.pause(); } catch(e){} }
-            return;
-          }
-          if (tries > 60) { switchingTrack = false; reportDuration(); return; }
-          setTimeout(waitReady, 250);
-        })();
-        if (p && p.catch) p.catch(function(){});
+        pickStatus.textContent = '';
+        if (recent.length) { pickSection('最近播放'); paintPickRows(recent); }
+        if (favs.length) { pickSection('我的收藏'); paintPickRows(favs); }
+        pickResults.scrollTop = 0;
       }
-      function applySync(next, isWelcome){
-        var prevId = syncState && syncState.cur ? syncState.cur.id : null;
-        syncState = next;
-        paintSync();
-        preResolveNext();
-        if (!following) return;
-        if (!syncState.cur) {
-          // Hall idle: stop following playback gracefully (keep local track paused)
-          if (audioEl && !audioEl.paused) { try { audioEl.pause(); } catch(e){} }
-          showToast('一起听队列播完了，点一首继续');
-          return;
-        }
-        var cur = syncState.cur;
-        var minePlaying = state.currentTrack && state.currentTrack.uid === cur.track.uid && audioEl && audioEl.src;
-        if (cur.id !== prevId || !minePlaying) { startHallTrack(); return; }
-        if (!cur.playing && audioEl && !audioEl.paused) { try { audioEl.pause(); } catch(e){} }
-        if (cur.playing && audioEl && audioEl.paused && !switchingTrack) {
-          seekToLive();
-          var pr = audioEl.play(); if (pr && pr.catch) pr.catch(function(){});
-        }
+      function paintPick(list){
+        pickResults.textContent = '';
+        paintPickRows(list);
       }
-      function preResolveNext(){
-        if (!syncState || !syncState.queue || !syncState.queue.length) return;
-        var head = syncState.queue[0];
-        if (preResolved[head.qid]) return;
-        var remain = syncState.cur && syncState.cur.duration ? syncState.cur.duration - livePos() : 999;
-        if (remain > 45 && syncState.cur) return;
-        var track = deserializeTrack(head.track);
-        if (!track) return;
-        preResolved[head.qid] = track;
-        if (typeof ensureTrackDetails === 'function') ensureTrackDetails(track).catch(function(){});
-      }
-      // Leaving follow must be obvious: toast + sync-bar flash + the sub-line
-      // gains 你未跟随 (paintSync). Silent kicks froze soak clients (Bug 1).
-      function exitFollow(msg){
-        if (!following) return;
-        setFollowing(false);
-        showToast(msg || '已退出跟随，自由听歌');
-        syncBar.classList.remove('sync-flash');
-        void syncBar.offsetWidth;
-        syncBar.classList.add('sync-flash');
-        setTimeout(function(){ syncBar.classList.remove('sync-flash'); }, 2600);
-      }
-      // Explicit user-pause intent (primary signal): player button, current-row
-      // button, spacebar, Media Session pause. Inferring intent from audio
-      // state alone misfired on loading/ended/transition gaps.
-      function userPauseIntent(){
-        if (following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) exitFollow();
-      }
-      document.addEventListener('click', function(ev){
-        if (!ev.target || !ev.target.closest) return;
-        if (ev.target.closest('#play-btn')) { userPauseIntent(); return; }
-        var rb = ev.target.closest('.row-play-btn');
-        if (rb && syncState && syncState.cur && rb.dataset.uid === syncState.cur.track.uid) userPauseIntent();
-      }, true);
-      document.addEventListener('keydown', function(ev){
-        if (ev.code !== 'Space') return;
-        var tag = document.activeElement && document.activeElement.tagName;
-        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
-        userPauseIntent();
-      }, true);
-      function hookMediaSession(){
-        if (msHooked || !('mediaSession' in navigator)) return;
-        msHooked = true;
-        try {
-          navigator.mediaSession.setActionHandler('pause', function(){
-            userPauseIntent();
-            if (audioEl) audioEl.pause();
+      function paintPickRows(list){
+        var srcName = { netease:'网易云', qq:'QQ音乐', kuwo:'酷我', joox:'JOOX' };
+        list.forEach(function(track){
+          var row = document.createElement('div'); row.className = 'pick-row';
+          var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; row.appendChild(img);
+          paintCoverImg(img, track, function(){ var d = document.createElement('div'); d.className = 'pick-disc'; img.replaceWith(d); });
+          var main = document.createElement('div'); main.className = 'pick-main';
+          var t = document.createElement('div'); t.className = 'pick-title'; t.textContent = track.title || '';
+          var a = document.createElement('div'); a.className = 'pick-artist';
+          a.textContent = (track.artist || '') + ' · ' + (srcName[track.source] || '');
+          main.appendChild(t); main.appendChild(a); row.appendChild(main);
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'pick-btn';
+          b.textContent = '发卡';
+          b.addEventListener('click', function(){
+            if (state.trackMap && state.trackMap.set) state.trackMap.set(track.uid, track);
+            sendCard(track);
+            b.textContent = '已发 ✓'; b.disabled = true;
+            setTimeout(function(){ b.textContent = '发卡'; b.disabled = false; }, 4000);
           });
-          navigator.mediaSession.setActionHandler('play', function(){
-            if (following && syncState && syncState.cur && syncState.cur.playing) seekToLive();
-            if (audioEl) { var p = audioEl.play(); if (p && p.catch) p.catch(function(){}); }
-          });
-        } catch(e){}
+          row.appendChild(b);
+          pickResults.appendChild(row);
+        });
       }
-      // Hall closed by admin: stop sync playback + clear following locally.
-      // Server clears sync state and broadcasts sync-clear + closed, but the
-      // socket dies right after, so the client must not keep playing/following.
-      function stopSyncLocal(){
-        var wasFollowing = following;
-        following = false;
-        syncStartToken++;
-        switchingTrack = false;
-        if (audioEl) { audioEl.playbackRate = 1; try { audioEl.pause(); } catch(e){} }
-        syncState = { cur: null, queue: [], followers: 0 };
-        paintSync();
-        if (wasFollowing) showToast('聊天室已关闭，已退出一起听');
+      function doPickSearch(){
+        var kw = pickInput.value.trim();
+        if (!kw) { paintCardHome(); return; }
+        var seq = ++pickSeq;
+        pickStatus.textContent = '搜索中…';
+        pickSearch(kw).then(function(list){
+          if (seq !== pickSeq) return;
+          pickStatus.textContent = list.length ? '' : '没找到，换个关键词试试';
+          paintPick(list);
+        }).catch(function(){ if (seq === pickSeq) pickStatus.textContent = '搜索失败，再试一次'; });
       }
-      // Sleep timer expiry = explicit pause intent (hell-test Bug 2): the
-      // timer pauses audio directly, then the drift watchdog revived it and
-      // fought for ~25s. The timer label (#sleep-lab) is visible while armed
-      // and hides in the same tick as the expiry pause, so watch for
-      // armed -> disarmed + paused and exit follow immediately.
-      function sleepArmed(){
-        var lab = $id('sleep-lab');
-        return !!(lab && lab.style.display !== 'none' && lab.textContent);
-      }
-      setInterval(function(){
-        if (sleepArmed()) { sleepArmedAt = Date.now(); return; }
-        if (following && syncState && syncState.cur && syncState.cur.playing
-            && audioEl && audioEl.paused && !audioEl.ended && audioEl.readyState >= 2
-            && sleepArmedAt && Date.now() - sleepArmedAt < 1500) {
-          sleepArmedAt = 0;
-          exitFollow('定时关闭：已退出跟随');
-        }
-      }, 400);
-      // Drift correction loop
-      setInterval(function(){
-        if (!following || !syncState || !syncState.cur || !audioEl || switchingTrack) { pausedSince = 0; return; }
-        if (document.hidden) return;
-        var cur = syncState.cur;
-        if (!state.currentTrack || state.currentTrack.uid !== cur.track.uid) return;
-        if (!cur.playing) { pausedSince = 0; return; }
-        var now = Date.now(), live = livePos();
-        var dur = cur.duration || (isFinite(audioEl.duration) ? audioEl.duration : 0);
-        if (audioEl.paused) {
-          // Ended / near-end / server past end: NEVER a user pause. Nudge the
-          // server to advance (throttled) or resume; waiting silently here is
-          // what froze all soak clients after the 2nd auto-advance.
-          var localDur = isFinite(audioEl.duration) ? audioEl.duration : 0;
-          if (audioEl.ended || (dur && live >= dur - 8) || (localDur && audioEl.currentTime >= localDur - 8)) {
-            pausedSince = 0;
-            if ((dur && live >= dur - 2) || audioEl.ended) {
-              if (now - lastEndedNudgeAt > 8000) { lastEndedNudgeAt = now; sendSync({ t: 'sync_ended', id: cur.id }); }
-            } else if (!audioEl.ended && srcIsHallTrack() && now - lastPlayTryAt > 3000) {
-              lastPlayTryAt = now; seekToLive();
-              var p1 = audioEl.play(); if (p1 && p1.catch) p1.catch(function(){});
-            }
-            return;
-          }
-          // Buffering / loading / seeking shortly after playing: transition
-          // gap, not intent. Resume instead of kicking.
-          if ((audioEl.readyState < 3 || audioEl.seeking || (audioEl.networkState === 2 && audioEl.readyState < 4)) && now - lastPlayingAt < 20000) {
-            pausedSince = 0;
-            if (srcIsHallTrack() && now - lastPlayTryAt > 3000) {
-              lastPlayTryAt = now;
-              var p2 = audioEl.play(); if (p2 && p2.catch) p2.catch(function(){});
-            }
-            return;
-          }
-          // Fallback heuristic (unhooked pause paths, e.g. sleep timer):
-          // sustained >5s, fully buffered, clearly mid-track, well clear of
-          // the last sync seek. Anything less keeps following.
-          if (!pausedSince) pausedSince = now;
-          if (now - pausedSince > 5000 && now - lastSyncSeekAt > 8000 && audioEl.readyState >= 3
-              && live > 10 && (!dur || live < dur - 15)) {
-            pausedSince = 0;
-            exitFollow();
-          }
-          return;
-        }
-        pausedSince = 0;
-        lastPlayingAt = now;
-        var drift = live - audioEl.currentTime;
-        if (Math.abs(drift) > 1.5) { seekToLive(); audioEl.playbackRate = 1; }
-        else if (drift > 0.3) audioEl.playbackRate = 1.05;
-        else if (drift < -0.3) audioEl.playbackRate = 0.95;
-        else if (audioEl.playbackRate !== 1) audioEl.playbackRate = 1;
-        // Re-report duration if server value disagrees with our loaded track
-        // (feeds the server's majority-correction; src-guarded).
-        if (isFinite(audioEl.duration) && audioEl.duration > 0
-            && (!cur.duration || Math.abs(audioEl.duration - cur.duration) > 2)
-            && now - lastDurReportAt > 5000) reportDuration();
-        preResolveNext();
-      }, 1000);
-      document.addEventListener('visibilitychange', function(){
-        if (!document.hidden && following && syncState && syncState.cur && syncState.cur.playing && audioEl && !audioEl.paused) {
-          if (Math.abs(livePos() - audioEl.currentTime) > 1.5) seekToLive();
-        }
+      $id('pick-go').addEventListener('click', doPickSearch);
+      pickInput.addEventListener('keydown', function(e){
+        if (e.key === 'Enter' && !e.isComposing) doPickSearch();
       });
-      // Intercept local auto-advance while following: server decides next.
-      document.addEventListener('ended', function(ev){
-        if (!following) return;
-        ev.stopPropagation();
-        if (audioEl) audioEl.playbackRate = 1;
-        if (syncState && syncState.cur) sendSync({ t: 'sync_ended', id: syncState.cur.id });
-      }, true);
-
-      function setFollowing(on){
-        following = on;
-        sendSync({ t: 'sync_follow', on: on });
-        if (audioEl) audioEl.playbackRate = 1;
-        paintSync();
-        if (on) {
-          hookMediaSession();
-          lastPlayingAt = Date.now(); pausedSince = 0;
-          for (var i = 0; i < 5; i++) setTimeout(pingClock, i * 300);
-          if (syncState && syncState.cur) startHallTrack();
-          else showToast('已加入一起听，点一首歌开始吧');
-        }
-      }
-      $id('sync-follow-btn').addEventListener('click', function(){
-        if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
-        if (!connected) { openPanel(); showToast('正在连接聊天室'); return; }
-        setFollowing(!following);
-      });
-      $id('sync-queue-btn').addEventListener('click', function(){
-        syncQueueEl.classList.toggle('show'); paintSync();
-      });
-      $id('sync-pause-btn').addEventListener('click', function(){
-        if (!syncState || !syncState.cur) return;
-        sendSync({ t: 'sync_control', action: syncState.cur.playing ? 'pause' : 'resume' });
-      });
-      $id('sync-skip-btn').addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'skip' }); });
-      $id('sync-clear-btn').addEventListener('click', function(){ sendSync({ t: 'sync_control', action: 'clear' }); });
-
-      function requestSong(track){
-        if (!track) { showToast('先选一首歌'); return; }
-        if (!nick) { openPanel(); showToast('先起个昵称进厅'); return; }
-        if (!connected) { openPanel(); showToast('正在连接聊天室，连上后再点'); return; }
-        var slim = serializeTrack(track);
-        if (!slim) { showToast('这首歌信息不完整'); return; }
-        var dur = 0;
-        if (state.currentTrack && state.currentTrack.uid === track.uid && audioEl && isFinite(audioEl.duration)) dur = Math.round(audioEl.duration);
-        sendSync({ t: 'sync_request', track: slim, duration: dur });
-        if (!following) setFollowing(true);
-        if (!panelOpen) openPanel();
-      }
-      $id('chat-request-song').addEventListener('click', function(){ requestSong(state.currentTrack); });
-      function paintRequestBtn(){
-        var cur = state.currentTrack;
-        var b = $id('chat-request-song');
-        b.disabled = !cur;
-        b.textContent = cur ? '🎧 点歌到一起听' : '🎧 先播一首再点歌'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
-      }
-      setInterval(paintRequestBtn, 1500); paintRequestBtn();
 
       // Per-row "发到聊天室" button on playlist/search rows
       var CHAT_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.7c0 2.7 1.4 5.1 3.7 6.6-.2 1.2-.8 2.9-1.8 4.2 2.3-.3 4.3-1.2 5.6-2.1.8.2 1.6.3 2.5.3 5.5 0 10-3.9 10-8.7S17.5 3 12 3z"/></svg>';
@@ -6401,7 +6241,7 @@
 
       // Returning guests connect in background so unread badge works
       if (nick) setTimeout(connect, 2500);
-      window.__samoyeChat = { open: openPanel, close: closePanel, sendCard: sendCard, announcements: function(){ return announcements; }, sync: { state: function(){ return syncState; }, following: function(){ return following; }, livePos: livePos, setFollowing: setFollowing, requestSong: requestSong, clockOffset: function(){ return clockOffset; } } };
+      window.__samoyeChat = { open: openPanel, close: closePanel, unread: function(){ return unread; }, sendCard: sendCard, announcements: function(){ return announcements; } };
     })();
 
     /*chat-module-end*/
@@ -7942,7 +7782,10 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   #shortcut-toggle-btn{ display:none; }
   #chat-entry-pill{ padding:7px 10px; font-size:12.5px; min-height:36px; }
 }
-#chat-entry-pill .chat-unread{ position:absolute; top:-5px; right:-5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:#c4553b; color:#fff; font-size:10.5px; font-weight:800; line-height:17px; text-align:center; display:none; }
+#chat-entry-pill .chat-unread{ position:absolute; top:1px; right:1px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#D64541; color:#fff; border:1.5px solid #fff; box-shadow:0 2px 8px rgba(214,69,65,.45); font-size:10.5px; font-weight:800; line-height:15px; text-align:center; display:none; z-index:2; }
+#chat-entry-pill.has-unread .chat-unread{ animation:chat-unread-pulse 2.2s ease-in-out infinite; }
+@keyframes chat-unread-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.14); } }
+@media (prefers-reduced-motion:reduce){ #chat-entry-pill.has-unread .chat-unread{ animation:none; } }
 #chat-overlay{ position:fixed; inset:0; z-index:1300; display:none; }
 #chat-overlay.open{ display:block; }
 #chat-backdrop{ position:absolute; inset:0; background:rgba(5,8,5,.55); }
@@ -8055,39 +7898,8 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 .emoji-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(44px,1fr)); gap:2px; }
 .emoji-cell{ appearance:none; border:none; background:none; min-height:44px; font-size:23px; border-radius:10px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .emoji-cell:active{ background:rgba(116,149,106,.45); transform:scale(.92); }
-/* Listen-together sync bar */
-#chat-sync{ display:none; align-items:center; gap:9px; padding:9px 12px; border-bottom:1px solid rgba(196,214,182,.12);
-  background:linear-gradient(145deg, rgba(134,168,120,.20), rgba(52,64,45,.35)); }
-#chat-sync.show{ display:flex; }
-#chat-sync.sync-flash{ animation:syncFlash 1.3s ease-in-out 2; }
-@keyframes syncFlash{ 0%,100%{ box-shadow:inset 0 0 0 0 rgba(224,150,130,0); } 50%{ box-shadow:inset 0 0 0 2px rgba(224,150,130,.85); background:linear-gradient(145deg, rgba(196,85,59,.38), rgba(52,64,45,.35)); } }
-#sync-cover{ width:38px; height:38px; border-radius:9px; object-fit:cover; flex:none; display:none; background:#26301f; }
-#chat-sync .sync-main{ flex:1; min-width:0; }
-#sync-title{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#sync-sub{ font-size:11.5px; color:#a9b89a; line-height:1.35; margin-top:1px; }
-#sync-follow-btn{ flex:none; appearance:none; border:1px solid rgba(196,214,182,.35); cursor:pointer;
-  background:linear-gradient(145deg, rgba(134,168,120,.45), rgba(134,168,120,.20)); color:#eef4e2;
-  border-radius:999px; padding:7px 12px; font:inherit; font-size:12.5px; font-weight:700; }
-#sync-follow-btn.on{ background:rgba(196,85,59,.35); border-color:rgba(224,150,130,.45); }
-#sync-queue-btn{ flex:none; appearance:none; border:1px solid rgba(196,214,182,.18); background:rgba(52,64,45,.45);
-  color:#e6edda; border-radius:999px; padding:6px 10px; font:inherit; font-size:12px; cursor:pointer; }
-#sync-owner-ctl{ display:none; gap:5px; flex:none; }
-#sync-owner-ctl button{ appearance:none; border:1px solid rgba(201,168,106,.45); background:rgba(201,168,106,.16);
-  color:#f0dfba; border-radius:999px; padding:5px 9px; font:inherit; font-size:11.5px; cursor:pointer; }
-#chat-sync-queue{ display:none; padding:8px 14px; border-bottom:1px solid rgba(196,214,182,.10);
-  background:rgba(24,30,20,.7); max-height:168px; overflow-y:auto; }
-#chat-sync-queue.show{ display:block; }
-.sync-q-row{ display:flex; align-items:center; gap:8px; padding:5px 0; font-size:13px; }
-.sync-q-idx{ color:#8b9680; flex:none; }
-.sync-q-title{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.sync-q-by{ color:#a9b89a; font-size:11.5px; flex:none; }
-.sync-q-rm{ appearance:none; border:none; background:transparent; color:#c48a6a; font-size:16px; cursor:pointer; padding:2px 6px; }
-.sync-q-empty{ font-size:12.5px; color:#8b9680; padding:4px 0; }
 #chat-song-row{ display:flex; gap:8px; }
 #chat-song-row button{ flex:1; }
-.cc-queue{ flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(196,214,182,.25);
-  background:rgba(52,64,45,.5); cursor:pointer; font-size:15px; display:flex; align-items:center; justify-content:center; }
-@media (max-width:640px){ #sync-owner-ctl button{ padding:5px 7px; } #sync-follow-btn{ padding:7px 10px; } }
 
 /* Avatars: preset/upload, settings sheet (2026-12-11, canary) */
 .chat-ava{ overflow:hidden; }
@@ -8138,6 +7950,31 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
   border:none; background:var(--sw-well,rgba(52,64,45,.45)); color:var(--sw-text,#e6edda); font:inherit; font-size:14px; font-weight:600; }
 #ava-reset-btn:active{ transform:scale(.98); }
 .ava-sheet-card .ava-hint:last-child{ text-align:center; margin-top:12px; }
+
+/* 发卡选歌面板 */
+#chat-pick{ display:none; padding:10px 12px; border-bottom:1px solid var(--sw-hairline, rgba(196,214,182,.12));
+  background:var(--sw-paper, rgba(24,30,20,.7)); }
+#chat-pick.show{ display:block; }
+.pick-search{ display:flex; gap:8px; }
+#pick-input{ flex:1; min-width:0; height:38px; padding:0 12px; border-radius:10px; font:inherit; font-size:14px;
+  border:1px solid var(--sw-hairline, rgba(196,214,182,.25)); background:var(--sw-well, rgba(52,64,45,.45));
+  color:var(--sw-ink, #eef4e2); outline:none; }
+#pick-go{ flex:none; height:38px; padding:0 16px; border:none; border-radius:10px; cursor:pointer; font:inherit;
+  font-size:13.5px; font-weight:700; background:var(--sw-primary, #6E8A2A); color:#fff; }
+#pick-status{ font-size:12px; color:var(--sw-secondary, #a9b89a); padding:6px 2px 0; }
+#pick-status:empty{ padding:0; }
+#pick-results{ max-height:38vh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+.pick-row{ display:flex; align-items:center; gap:10px; padding:7px 2px; }
+.pick-row + .pick-row{ border-top:1px solid var(--sw-hairline, rgba(196,214,182,.10)); }
+.pick-row img,.pick-disc{ width:38px; height:38px; border-radius:8px; object-fit:cover; flex:none; background:#26301f; }
+.pick-disc{ border-radius:50%; background:radial-gradient(circle at 50% 50%, #c9deb6 0 18%, #2c3826 19% 62%, #1a2115 63%); }
+.pick-main{ flex:1; min-width:0; }
+.pick-title{ font-size:13.5px; font-weight:650; color:var(--sw-ink, #eef4e2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pick-artist{ font-size:11.5px; color:var(--sw-secondary, #a9b89a); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.pick-btn{ flex:none; appearance:none; cursor:pointer; font:inherit; font-size:12.5px; font-weight:700;
+  border:none; border-radius:999px; padding:7px 14px; min-height:34px;
+  background:var(--sw-chip, #EEF2E0); color:var(--sw-entity, #4F6B1E); }
+.pick-btn:disabled{ opacity:.55; }
 
 </style>
 <style id="sage-wire-theme">
@@ -8208,7 +8045,12 @@ header.site-header,header{
   border:none !important; border-radius:999px !important; font-weight:600;
   box-shadow:0 8px 20px rgba(0,0,0,.08) !important;
 }
-#chat-unread,.chat-unread{ background:var(--sw-highlight) !important; color:var(--sw-band) !important; }
+#chat-unread,.chat-unread{ top:1px !important; right:1px !important; background:#D64541 !important; color:#fff !important;
+  border:1.5px solid var(--sw-paper,#fff); box-shadow:0 2px 8px rgba(214,69,65,.45);
+  min-width:18px; height:18px; line-height:15px; font-size:10.5px; letter-spacing:.01em; }
+#chat-entry-pill.has-unread .chat-unread{ animation:chat-unread-pulse 2.2s ease-in-out infinite; }
+@keyframes chat-unread-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.14); } }
+@media (prefers-reduced-motion:reduce){ #chat-entry-pill.has-unread .chat-unread{ animation:none; } }
 
 /* Cards: paper, 20 radius, hairline, no shadow */
 .panel{
@@ -8366,7 +8208,7 @@ header.site-header,header{
 .btn-secondary,.btn-ghost{ background:var(--sw-well) !important; color:var(--sw-text) !important; border:none !important; border-radius:999px !important; font-weight:600; }
 
 /* Chatroom detailing (v1 gap): paper sheet, well/mine bubbles, gold announce,
-   band sync bar = the screen's one saturated wash, square queue covers */
+   square covers */
 #chat-panel{ background:var(--sw-paper) !important; border-left:1px solid var(--sw-hairline) !important; color:var(--sw-text) !important; }
 #chat-head{ background:var(--sw-paper) !important; border-bottom:1px solid var(--sw-hairline) !important; }
 .chat-title{ color:var(--sw-ink) !important; font-weight:600; }
@@ -8377,19 +8219,6 @@ header.site-header,header{
   border-bottom:1px solid var(--sw-hairline) !important; color:var(--sw-text) !important;
 }
 .chat-ann-dot{ background:#E8B84A !important; }
-#chat-sync{ background:var(--sw-wash) !important; color:#fff !important; border:none !important; }
-#sync-title{ color:#fff !important; font-weight:700; }
-#sync-sub{ color:rgba(255,255,255,.78) !important; font-size:13px !important; }
-#sync-cover{ border-radius:8px !important; aspect-ratio:1/1; object-fit:cover; }
-#sync-follow-btn{ background:#FFFFFF !important; color:var(--sw-band) !important; border:none !important; border-radius:999px !important; font-weight:700; }
-#sync-owner-ctl button{ background:rgba(18,19,16,.30) !important; color:#fff !important; border:none !important; border-radius:999px !important; }
-#chat-sync-queue{ background:var(--sw-paper) !important; border-bottom:1px solid var(--sw-hairline) !important; }
-.sync-q-row{ border-bottom:1px solid var(--sw-hairline); }
-.sync-q-row:first-of-type{ background:var(--sw-row-wash); border-radius:10px; box-shadow:inset 3px 0 0 var(--sw-highlight); }
-.sync-q-idx{ color:var(--sw-entity) !important; font-weight:700; font-variant-numeric:tabular-nums; }
-.sync-q-title{ color:var(--sw-ink) !important; font-weight:600; }
-.sync-q-by{ color:var(--sw-secondary) !important; }
-.sync-q-empty{ color:var(--sw-tertiary) !important; }
 .chat-bubble{
   background:var(--sw-well) !important; color:var(--sw-ink) !important;
   border:none !important; box-shadow:none !important; border-radius:4px 14px 14px 14px !important;
@@ -8458,7 +8287,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 }
 /* Same-class sweep: functional text off tertiary (decorative lyrics keep it) */
 #search-input::placeholder,#chat-input::placeholder,#chat-nick-input::placeholder{ color:var(--sw-secondary) !important; opacity:1; }
-.sync-q-empty,.chat-sys{ color:var(--sw-secondary) !important; }
 .shortcut-hint{ color:rgba(255,255,255,.75) !important; }
 
 /* ===== HELL DETAIL FIX (Abe 最强修复细节): contrast/tap/leak sweep ===== */
@@ -8510,8 +8338,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{
 .playlist-tab,.seg-btn{ min-height:40px; }
 #chat-send-btn,#chat-emoji-btn,#chat-send-song,#chat-request-song{ min-height:40px; min-width:40px; }
 #chat-input,#chat-nick-input,#chat-claim-input{ min-height:40px; font-size:16px; }
-.sync-q-row button,#sync-owner-ctl button{ min-height:36px; }
-#sync-follow-btn{ min-height:40px; }
 /* footer + misc secondary text */
 footer{ color:var(--sw-secondary) !important; }
 .track-meta-sub{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -8623,6 +8449,100 @@ footer{ color:var(--sw-secondary) !important; }
 .ann-item-date{ color:var(--sw-entity) !important; font-weight:500; }
 .ann-item-body{ color:var(--sw-text) !important; }
 .ann-item:not(.latest){ opacity:.85 !important; }
+
+/* ===== 点歌入口下移输入栏 + 标签重做 (2026-12-11 Abe: 把点歌移到这个位置/
+   标签做好看点) Primary sage-gradient pill w/ SVG note; ghost secondaries;
+   pick panel moves into foot above action row (thumb zone). ===== */
+#chat-song-row{ display:flex; gap:8px; margin-bottom:9px; }
+#chat-song-row button{ appearance:none; cursor:pointer; font:inherit; display:flex; align-items:center;
+  justify-content:center; gap:6px; height:42px; border-radius:999px; white-space:nowrap;
+  -webkit-tap-highlight-color:transparent; transition:transform .12s ease,opacity .12s ease,background .12s ease; }
+#chat-song-row button:active{ transform:scale(.97); }
+#chat-song-row button svg{ width:17px; height:17px; flex:none; }
+#chat-send-song,#chat-request-song{ flex:1; border:1px solid var(--sw-hairline) !important;
+  background:var(--sw-well) !important; color:var(--sw-text) !important; }
+#chat-send-song .act-label,#chat-request-song .act-label{ font-size:13.5px; font-weight:650; letter-spacing:.03em; }
+#chat-send-song svg,#chat-request-song svg{ color:var(--sw-entity); width:16px; height:16px; }
+#chat-send-song:disabled,#chat-request-song:disabled{ opacity:1 !important; cursor:default;
+  background:transparent !important; border-style:dashed !important; color:var(--sw-tertiary) !important; }
+#chat-send-song:disabled svg,#chat-request-song:disabled svg{ color:var(--sw-tertiary); }
+#chat-send-song:disabled:active,#chat-request-song:disabled:active{ transform:none; }
+@media (prefers-color-scheme:dark){
+}
+/* pick panel now lives in foot: card above action row */
+#chat-foot{ position:relative; }
+#chat-foot #chat-pick{ display:none; position:absolute; left:12px; right:12px; bottom:calc(100% + 8px);
+  z-index:30; padding:12px; border-radius:18px; border:1px solid var(--sw-hairline);
+  background:var(--sw-paper); box-shadow:var(--sw-modal-shadow); }
+#chat-foot #chat-pick.show{ display:block; }
+.pick-head{ display:flex; align-items:baseline; gap:8px; margin:0 2px 10px; }
+.pick-head-title{ font-size:15px; font-weight:750; letter-spacing:.1em; color:var(--sw-ink); }
+.pick-head-sub{ font-size:11.5px; color:var(--sw-secondary); letter-spacing:.02em; }
+#chat-foot .pick-search input{ background:var(--sw-paper) !important; border-radius:999px !important;
+  border:1px solid var(--sw-hairline) !important; height:40px; padding:0 15px; }
+#chat-foot #pick-go{ border-radius:999px; height:40px; padding:0 18px; letter-spacing:.08em; }
+#chat-foot #pick-results{ max-height:36vh; }
+#chat-foot .pick-row{ padding:8px 2px; }
+@media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
+
+/* ===== 输入栏终版 (2026-12-11 Abe: 按键去掉/点歌移到那个位置/发卡保留图标) ===== */
+#chat-input-row #chat-send-song{ appearance:none; flex:none; width:42px; height:42px; min-width:42px;
+  display:flex; align-items:center; justify-content:center; border-radius:999px; cursor:pointer;
+  border:1px solid var(--sw-hairline) !important; background:var(--sw-well) !important;
+  color:var(--sw-entity) !important; -webkit-tap-highlight-color:transparent;
+  transition:transform .12s ease,opacity .12s ease; }
+#chat-input-row #chat-send-song svg{ width:19px; height:19px; }
+#chat-input-row #chat-send-song:active{ transform:scale(.94); }
+#chat-input-row #chat-send-song:disabled{ opacity:.38 !important; cursor:default; color:var(--sw-tertiary) !important; }
+#chat-input-row #chat-send-song:disabled:active{ transform:none; }
+@media (prefers-reduced-motion:reduce){ #chat-input-row #chat-send-song{ transition:none; } }
+
+/* ===== 点歌+发卡并排精致版 (2026-12-11 Abe: 点歌太大不够精致/发卡与点歌并排
+   原按键排/别把发卡移位) two equal refined pills, 39px ===== */
+#chat-song-row{ gap:8px; margin-bottom:8px; }
+#chat-song-row button{ height:39px; min-height:39px; gap:6px; flex:none; width:calc(50% - 4px); min-width:0; box-sizing:border-box; padding:0 8px; }
+#chat-song-row button svg{ width:15.5px; height:15.5px; }
+#chat-song-row #chat-send-song{ flex:1; width:auto; min-width:0;
+  border:1px solid var(--sw-hairline) !important; background:var(--sw-well) !important;
+  color:var(--sw-text) !important; box-shadow:inset 0 1px 0 rgba(255,255,255,.35); }
+#chat-song-row #chat-send-song .act-label{ font-size:13.5px; font-weight:650; letter-spacing:.04em; }
+#chat-song-row #chat-send-song svg{ color:var(--sw-entity); }
+#chat-song-row #chat-send-song:disabled{ opacity:1 !important; cursor:default;
+  background:transparent !important; border:1px dashed var(--sw-hairline) !important;
+  color:var(--sw-tertiary) !important; box-shadow:none; }
+#chat-song-row #chat-send-song:disabled svg{ color:var(--sw-tertiary); }
+#chat-song-row #chat-send-song:disabled:active{ transform:none; }
+@media (prefers-color-scheme:dark){
+  #chat-song-row #chat-send-song{ box-shadow:none; }
+}
+@media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
+
+/* ===== 发卡选歌面板 (2026-12-11 Abe: 发卡不能直接使用/必须要到主播放页面)
+   Nothing playing -> 发卡 opens picker (recent/favorites/search) in the
+   thumb sheet; playing -> one-tap send current. ===== */
+.pick-sec{ font-size:11.5px; font-weight:700; letter-spacing:.12em; color:var(--sw-secondary);
+  padding:10px 2px 2px; }
+.pick-sec:first-child{ padding-top:2px; }
+#chat-song-row #chat-send-song.on{ border-color:var(--sw-primary) !important;
+  background:var(--sw-chip) !important; color:var(--sw-entity) !important;
+  box-shadow:inset 0 2px 8px rgba(59,66,40,.14); }
+#chat-song-row #chat-send-song{ cursor:pointer; }
+
+/* ===== 删除一起听+点歌台 (2026-12-11 Abe: 兼容问题太大/点歌台一并删除)
+   输入栏只保留发卡到聊天室单按钮，选歌面板仅作发卡选歌。 ===== */
+#chat-song-row{ margin-bottom:8px; }
+#chat-song-row button{ width:100%; height:42px; min-height:42px; }
+#chat-song-row #chat-send-song{ flex:1; width:100%; border:none !important; cursor:pointer;
+  background:linear-gradient(120deg,#647E28,#7FA033 60%,#8FA83C) !important; color:#fff !important;
+  box-shadow:0 3px 10px rgba(110,138,42,.26), inset 0 1px 0 rgba(255,255,255,.22); }
+#chat-song-row #chat-send-song svg{ color:#fff; }
+#chat-song-row #chat-send-song .act-label{ font-size:14px; font-weight:700; letter-spacing:.08em; }
+#chat-song-row #chat-send-song.on{ background:linear-gradient(120deg,#4C631C,#68852A 60%,#7FA033) !important;
+  color:#fff !important; box-shadow:inset 0 2px 8px rgba(59,66,40,.28); }
+@media (prefers-color-scheme:dark){
+  #chat-song-row #chat-send-song{ background:linear-gradient(120deg,#68852A,#7FA033 60%,#93A93E) !important;
+    box-shadow:0 3px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.16); }
+}
 </style>
 </body>
 </html>

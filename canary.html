@@ -6789,9 +6789,28 @@
       return btoa(out);
     }
     function unb64(str){ return Uint8Array.from(atob(str), function(c){ return c.charCodeAt(0); }); }
+    /* chat profile rides the same encrypted payload (2026-12-11): uid+nick+
+       avatar ref, so a new device entering the sync code restores the same
+       chat identity (uploaded avatar is server-keyed by uid; owner binding
+       is uid+nick, so the owner's reserved nick follows too — only whoever
+       holds the sync code can decrypt this). Token itself is NOT synced;
+       the chat server re-issues it for the restored uid+nick. */
+    function chatProfile(){
+      return {uid:localStorage.getItem('samoye-chat-uid')||'', nick:localStorage.getItem('samoye-chat-nick')||'', avatar:localStorage.getItem('samoye-chat-avatar')||''};
+    }
+    function chatHash(){ var c=chatProfile(); return c.uid+'|'+c.nick+'|'+c.avatar; }
+    function restoreChat(c){
+      if(!c||typeof c!=='object'||!c.nick) return false;
+      var before=chatHash();
+      if(c.uid) origSet('samoye-chat-uid', String(c.uid));
+      origSet('samoye-chat-nick', String(c.nick));
+      origSet('samoye-chat-avatar', c.avatar?String(c.avatar):'');
+      if(chatHash()!==before) origSet('samoye-chat-token','');
+      return chatHash()!==before;
+    }
     async function encPayload(lib, pref){
       var iv=crypto.getRandomValues(new Uint8Array(12));
-      var ct=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, ENC_KEY, new TextEncoder().encode(JSON.stringify({library:lib, prefs:pref})));
+      var ct=await crypto.subtle.encrypt({name:'AES-GCM', iv:iv}, ENC_KEY, new TextEncoder().encode(JSON.stringify({library:lib, prefs:pref, chat:chatProfile()})));
       return 'ENC1:'+b64(iv)+':'+b64(ct);
     }
     async function decPayload(env){
@@ -6802,7 +6821,7 @@
         return JSON.parse(new TextDecoder().decode(pt));
       }catch(e){ return null; }
     }
-    function hashOf(){ return (localStorage.getItem(LIB_KEY)||'')+'|'+(localStorage.getItem(PREF_KEY)||''); }
+    function hashOf(){ return (localStorage.getItem(LIB_KEY)||'')+'|'+(localStorage.getItem(PREF_KEY)||'')+'|'+chatHash(); }
     function localUpdated(){
       try{ var m=JSON.parse(localStorage.getItem(META)||'{}'); return m.space===SPACE?(m.updated||0):0; }catch(e){ return 0; }
     }
@@ -6815,7 +6834,7 @@
         var env=await encPayload(lib, pref);
         var r=await fetch(BASE+'/lib/set?key='+SKEY+'&space='+SPACE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({library:env,prefs:'',updated:u})});
         var j=await r.json();
-        if(j&&j.code===200){ setMeta(u); lastSentHash=lib+'|'+pref; }
+        if(j&&j.code===200){ setMeta(u); lastSentHash=lib+'|'+pref+'|'+chatHash(); }
       }catch(e){}
     }
     var uploadTimer=null;
@@ -6826,7 +6845,7 @@
     }
     localStorage.setItem=function(k,v){
       origSet(k,v);
-      if(k===LIB_KEY||k===PREF_KEY) scheduleUpload();
+      if(k===LIB_KEY||k===PREF_KEY||k==='samoye-chat-uid'||k==='samoye-chat-nick'||k==='samoye-chat-avatar') scheduleUpload();
     };
     async function initSync(){
       if(!SPACE) return;
@@ -6834,26 +6853,35 @@
         var r=await fetch(BASE+'/lib/get?key='+SKEY+'&space='+SPACE);
         var j=await r.json();
         var remote=(j&&j.data)?j:null;
+        var remoteChat=null;
         if(remote&&remote.data&&typeof remote.data.library==='string'&&remote.data.library.indexOf('ENC1:')===0){
           var dec=await decPayload(remote.data.library);
           if(!dec) return;
           remote.data.library=dec.library||'';
           remote.data.prefs=dec.prefs||'';
+          remoteChat=dec.chat||null; /* old payloads have no chat: local identity untouched */
         }
         var lu=localUpdated();
         if(remote&&remote.updated>lu){
-          lastSentHash=(remote.data.library||'')+'|'+(remote.data.prefs||'');
+          var chatChanged=restoreChat(remoteChat);
+          lastSentHash=(remote.data.library||'')+'|'+(remote.data.prefs||'')+'|'+chatHash();
           if(remote.data.library) origSet(LIB_KEY, remote.data.library);
           if(remote.data.prefs) origSet(PREF_KEY, remote.data.prefs);
           setMeta(remote.updated);
-          if(!sessionStorage.getItem('samoye-sync-reloaded')){
+          if(chatChanged||!sessionStorage.getItem('samoye-sync-reloaded')){
             sessionStorage.setItem('samoye-sync-reloaded','1');
             location.reload();
           }
         }else{
+          /* local library is newer (or equal) but this device has no chat
+             nick yet: still adopt the cloud chat identity, then re-upload
+             so library+chat converge in one payload. */
+          var adopted=false;
+          if(remoteChat&&remoteChat.nick&&!localStorage.getItem('samoye-chat-nick')) adopted=restoreChat(remoteChat);
           var cur=hashOf();
-          var remoteHash=remote?((remote.data.library||'')+'|'+(remote.data.prefs||'')):null;
-          if(cur!=='|'&&cur!==remoteHash) upload(); else lastSentHash=cur;
+          var remoteHash=remote?((remote.data.library||'')+'|'+(remote.data.prefs||'')+'|'+(remoteChat?((remoteChat.uid||'')+'|'+(remoteChat.nick||'')+'|'+(remoteChat.avatar||'')):chatHash())):null;
+          if(adopted){ await upload(); location.reload(); return; }
+          if(cur!=='|||'&&cur!==remoteHash) upload(); else lastSentHash=cur;
         }
       }catch(e){}
     }
@@ -6881,7 +6909,7 @@
       btn.addEventListener('click',async function(){
         var cur=localStorage.getItem(CODE_KEY)||'';
         if(!cur){
-          var code=prompt('设置你的同步码：你的每台设备输入同一个码，收藏和歌单就会互通。内容会先在本机加密再存云端，服务器上只有密文。想一个只有你知道、又好记的码（字母+数字）：');
+          var code=prompt('设置你的同步码：你的每台设备输入同一个码，收藏、歌单、聊天昵称和头像就会互通。内容会先在本机加密再存云端，服务器上只有密文。想一个只有你知道、又好记的码（字母+数字）：');
           if(code&&code.trim()){
             origSet(CODE_KEY, code.trim());
             await enableWithCode(code.trim());

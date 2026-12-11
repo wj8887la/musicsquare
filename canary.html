@@ -5390,10 +5390,10 @@
         +   '<button id="chat-join-btn">进入聊天室</button></div>'
         +   '<div id="chat-foot"><div id="chat-pick"><div class="pick-head"><span class="pick-head-title">点歌台</span><span class="pick-head-sub">四源搜索 · 点入一起听队列</span></div><div class="pick-search"><input id="pick-input" placeholder="搜歌名或歌手" autocomplete="off" enterkeyhint="search"><button id="pick-go" type="button">搜索</button></div>'
         +   '<div id="pick-status"></div><div id="pick-results"></div></div>'
-        +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span><span class="act-sub">一起听</span></button><button id="chat-send-song" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg><span class="act-label">分享当前</span></button><button id="chat-request-song" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="2"/><rect x="17" y="14" width="4" height="7" rx="2"/></svg><span class="act-label">当前入队</span></button></div>'
+        +   '<div id="chat-song-row"><button id="chat-pick-btn" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="act-label">点歌</span><span class="act-sub">一起听</span></button></div>'
         +   '<div id="chat-quote-bar"><div class="qb-main"><span class="qb-label"></span><span class="qb-text"></span></div><button id="chat-quote-cancel" type="button" aria-label="取消引用">×</button></div>'
         +   '<div id="chat-input-row"><button id="chat-emoji-btn" type="button" aria-label="表情">😊</button><textarea id="chat-input" rows="1" maxlength="200" placeholder="说点什么…" enterkeyhint="send"></textarea>'
-        +   '<button id="chat-send-btn">发送</button></div>'
+        +   '<button id="chat-send-song" type="button" aria-label="分享当前歌曲到聊天室" title="分享当前歌曲到聊天室"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="m10 12.5 4 2.5-4 2.5z" fill="currentColor" stroke="none"/></svg></button><button id="chat-send-btn">发送</button></div>'
         +   '<div id="chat-emoji-panel"></div><div id="chat-status"></div></div>'
         + '</div>';
       document.body.appendChild(overlay);
@@ -5916,7 +5916,7 @@
       function paintSongBtn(){
         var cur = state.currentTrack;
         sendSongBtn.disabled = !cur;
-        sendSongBtn.querySelector('.act-label').textContent = cur ? '分享当前' : '先播一首'; sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '';
+        sendSongBtn.title = cur ? ('发《' + (cur.title || '') + '》到聊天室') : '分享当前歌曲到聊天室';
       }
       setInterval(paintSongBtn, 1500); paintSongBtn();
 
@@ -6456,14 +6456,6 @@
         if (!following) setFollowing(true);
         if (!panelOpen) openPanel();
       }
-      $id('chat-request-song').addEventListener('click', function(){ requestSong(state.currentTrack); });
-      function paintRequestBtn(){
-        var cur = state.currentTrack;
-        var b = $id('chat-request-song');
-        b.disabled = !cur;
-        b.querySelector('.act-label').textContent = cur ? '当前入队' : '先播一首'; b.title = cur ? ('点《' + (cur.title || '') + '》到一起听') : '';
-      }
-      setInterval(paintRequestBtn, 1500); paintRequestBtn();
 
 
       // ---- In-chat 点歌台: search all four sources without leaving the
@@ -8908,6 +8900,19 @@ footer{ color:var(--sw-secondary) !important; }
 #chat-foot #pick-results{ max-height:36vh; }
 #chat-foot .pick-row{ padding:8px 2px; }
 @media (prefers-reduced-motion:reduce){ #chat-song-row button{ transition:none; } }
+
+/* ===== 输入栏终版 (2026-12-11 Abe: 按键去掉/点歌移到那个位置/发卡保留图标) ===== */
+#chat-pick-btn{ flex:1; }
+#chat-input-row #chat-send-song{ appearance:none; flex:none; width:42px; height:42px; min-width:42px;
+  display:flex; align-items:center; justify-content:center; border-radius:999px; cursor:pointer;
+  border:1px solid var(--sw-hairline) !important; background:var(--sw-well) !important;
+  color:var(--sw-entity) !important; -webkit-tap-highlight-color:transparent;
+  transition:transform .12s ease,opacity .12s ease; }
+#chat-input-row #chat-send-song svg{ width:19px; height:19px; }
+#chat-input-row #chat-send-song:active{ transform:scale(.94); }
+#chat-input-row #chat-send-song:disabled{ opacity:.38 !important; cursor:default; color:var(--sw-tertiary) !important; }
+#chat-input-row #chat-send-song:disabled:active{ transform:none; }
+@media (prefers-reduced-motion:reduce){ #chat-input-row #chat-send-song{ transition:none; } }
 </style>
 </body>
 </html>

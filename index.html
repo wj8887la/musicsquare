@@ -2138,6 +2138,7 @@
         <div class="title-text">
           <h1 data-i18n="appTitle">萨摩耶音乐站</h1>
           <p data-i18n="authorLabel">站长：Samoye</p>
+          <p id="site-presence" hidden><span class="presence-dot" aria-hidden="true"></span><span id="site-presence-text"></span></p>
         </div>
       </div>
       <div class="header-controls">
@@ -8667,5 +8668,48 @@ footer{ color:var(--sw-secondary) !important; }
   .search-mini-item{ padding-top:9px !important; padding-bottom:9px !important; }
 }
 </style>
+
+<style id="site-presence-style">
+#site-presence{display:flex;align-items:center;gap:6px;margin:3px 0 0;font-size:11.5px;line-height:1.25;letter-spacing:.04em;color:rgba(255,255,255,.72);white-space:nowrap}
+#site-presence[hidden]{display:none}
+#site-presence .presence-dot{flex:none;width:7px;height:7px;border-radius:50%;background:#8fe388;box-shadow:0 0 0 3px rgba(143,227,136,.18);animation:presence-pulse 2.4s ease-in-out infinite}
+@keyframes presence-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){#site-presence .presence-dot{animation:none}}
+</style>
+<script id="site-presence-script">
+(function(){
+  var el=document.getElementById('site-presence');
+  var txt=document.getElementById('site-presence-text');
+  if(!el||!txt) return;
+  var base='https://chat.samoye.bond';
+  try{ base=localStorage.getItem('samoye-chat-base')||base; }catch(e){}
+  var uid='';
+  try{
+    uid=localStorage.getItem('samoye-chat-uid')||localStorage.getItem('samoye-presence-uid')||'';
+    if(!/^[a-z0-9-]{8,40}$/i.test(uid)){
+      uid='p-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
+      localStorage.setItem('samoye-presence-uid',uid);
+    }
+  }catch(e){ uid='p-'+Math.random().toString(36).slice(2,12); }
+  var online=null;
+  function paint(){
+    if(online===null){ el.hidden=true; return; }
+    var lang=window.__samoyeLang||(document.querySelector('.lang-btn.active')||{}).dataset?.lang||'zh';
+    txt.textContent = lang==='en' ? (online+' online') : ('在线 '+online+' 人');
+    el.hidden=false;
+  }
+  function beat(){
+    if(document.hidden) return;
+    fetch(base+'/presence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:uid}),keepalive:true})
+      .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .then(function(d){ if(d&&d.ok&&typeof d.online==='number'){ online=Math.max(1,d.online); paint(); } })
+      .catch(function(){ online=null; paint(); });
+  }
+  window.addEventListener('samoye-lang-change',paint);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) beat(); });
+  beat();
+  setInterval(beat,30000);
+})();
+</script>
 </body>
 </html>

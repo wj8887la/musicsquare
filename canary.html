@@ -5364,7 +5364,8 @@
         '<div id="chat-backdrop"></div>'
         + '<div id="chat-panel" role="dialog" aria-label="萨摩耶聊天室">'
         +   '<div id="chat-head"><div><div class="chat-title">萨摩耶聊天室</div><div id="chat-online">未连接</div></div><div class="spacer"></div>'
-        +   '<button class="chat-head-btn" id="chat-members-btn">成员</button>'
+        +   '<button id="chat-avatar-btn" type="button" title="设置头像"><span id="chat-my-ava"></span></button>'
++   '<button class="chat-head-btn" id="chat-members-btn">成员</button>'
         +   '<button class="chat-head-btn" id="chat-close-btn">关闭</button></div>'
         +   '<div id="chat-members"></div>'
         +   '<div id="chat-announce"></div>'
@@ -5373,6 +5374,14 @@
         +   '<button id="sync-queue-btn" type="button">队列 0</button><button id="sync-follow-btn" type="button">加入一起听</button></div>'
         +   '<div id="chat-sync-queue"></div>'
         +   '<div id="chat-list"></div>'
++   '<div id="chat-avatar-sheet"><div class="ava-sheet-card">'
++   '<div class="ava-sheet-head"><span>设置头像</span><button id="ava-sheet-close" type="button" aria-label="关闭">×</button></div>'
++   '<div class="ava-preview-row"><span id="ava-preview"></span><div class="ava-preview-txt"><div id="ava-preview-nick"></div><div class="ava-hint">选一个可爱头像，或上传自己的图片</div></div></div>'
++   '<div class="ava-label">预设头像</div><div id="ava-preset-grid"></div>'
++   '<label id="ava-upload-btn">📷 上传自己的图片<input id="ava-file" type="file" accept="image/*" hidden></label>'
++   '<button id="ava-reset-btn" type="button">恢复默认头像</button>'
++   '<div class="ava-hint">上传图片会自动裁成方形小图，只存在聊天室里</div>'
++   '</div></div>'
         +   '<div id="chat-nickbar"><p>起个昵称就能进厅聊天、点歌。不用注册，昵称记在这台设备上。文明聊天，广告和违规内容会被过滤和封禁。</p>'
         +   '<input id="chat-nick-input" maxlength="12" placeholder="你的昵称（2-12 字）" autocomplete="off">'
         +   '<button id="chat-claim-toggle" type="button">站长认领（普通游客不用点）</button>'
@@ -5394,14 +5403,143 @@
       function setStatus(s){ statusLine.textContent = s || ''; }
       function paintUnread(){ unreadEl.textContent = unread > 99 ? '99+' : String(unread); unreadEl.style.display = unread ? 'block' : 'none'; }
       function paintOnline(){ onlineEl.textContent = connected ? ('在线 ' + members.length + ' 人') : (closedHall ? '聊天室已关闭' : '未连接'); }
+      // ---- Avatars: preset emoji set + uploaded image (server-stored,
+      // served via /avatar/<uid>?v=<ts>). Ref: 'p:<id>' | 'i:<ts>' | null.
+      var AVA_PRESETS = {
+        dog:['🐶','linear-gradient(145deg,#F6D9A8,#F2B880)'], dog2:['🐕','linear-gradient(145deg,#DDEBC8,#A9C98A)'],
+        cat:['🐱','linear-gradient(145deg,#F9D5E5,#F2A9C4)'], rabbit:['🐰','linear-gradient(145deg,#E7DFF7,#C3B2E8)'],
+        fox:['🦊','linear-gradient(145deg,#FBD9B8,#F49E6B)'], panda:['🐼','linear-gradient(145deg,#E4EFE2,#B9D3B4)'],
+        headphones:['🎧','linear-gradient(145deg,#CFE3F5,#93BEE0)'], note:['🎵','linear-gradient(145deg,#FDE9B8,#F5C86B)'],
+        notes:['🎶','linear-gradient(145deg,#D9F0E8,#93D3BE)'], mic:['🎤','linear-gradient(145deg,#F5D3D3,#E89B9B)'],
+        guitar:['🎸','linear-gradient(145deg,#F3DFC2,#DFA96B)'], piano:['🎹','linear-gradient(145deg,#E2E6EF,#AEBBD1)'],
+        sakura:['🌸','linear-gradient(145deg,#FBE3EE,#F4B8D4)'], star:['⭐','linear-gradient(145deg,#FFF0B8,#F7D774)'],
+        moon:['🌙','linear-gradient(145deg,#DADCF5,#9AA3E0)'], strawberry:['🍓','linear-gradient(145deg,#FBD9D9,#F29B9B)']
+      };
+      var avatarMap = {}; // uid -> ref
+      var myAvatar = lsGet('samoye-chat-avatar') || null;
+      if (myAvatar) avatarMap[uid] = myAvatar;
+      var pendingAvatarImg = ''; // optimistic dataURL while upload confirms
+      function paintAvatarEl(el, mUid, mNick, mColor){
+        el.textContent = ''; el.style.background = mColor || '#86a878';
+        var ref = (mUid === uid && pendingAvatarImg) ? 'pending' : avatarMap[mUid];
+        if (ref === 'pending') {
+          var im0 = document.createElement('img'); im0.alt = ''; im0.src = pendingAvatarImg; el.appendChild(im0); return;
+        }
+        if (ref && ref.indexOf('p:') === 0 && AVA_PRESETS[ref.slice(2)]) {
+          var pr = AVA_PRESETS[ref.slice(2)];
+          el.style.background = pr[1];
+          var sp = document.createElement('span'); sp.className = 'ava-emoji'; sp.textContent = pr[0];
+          el.appendChild(sp); return;
+        }
+        if (ref && ref.indexOf('i:') === 0) {
+          var im = document.createElement('img'); im.alt = '';
+          im.src = CHAT_BASE + '/avatar/' + encodeURIComponent(mUid) + '?v=' + encodeURIComponent(ref.slice(2));
+          im.onerror = function(){ el.textContent = (mNick || '?').slice(0, 1); };
+          el.appendChild(im); return;
+        }
+        el.textContent = (mNick || '?').slice(0, 1);
+      }
+      function refreshAvatars(mUid){
+        listEl.querySelectorAll('.chat-ava[data-uid="' + mUid + '"]').forEach(function(el){
+          paintAvatarEl(el, mUid, el.dataset.nick, el.dataset.color);
+        });
+        paintMembers(); paintMyAva();
+      }
+      function paintMyAva(){
+        var el = $id('chat-my-ava'); if (!el) return;
+        paintAvatarEl(el, uid, myNick || nick || '?', '#86a878');
+        var pv = $id('ava-preview');
+        if (pv) { paintAvatarEl(pv, uid, myNick || nick || '?', '#86a878'); $id('ava-preview-nick').textContent = myNick || nick || '未设置昵称'; }
+        $id('ava-preset-grid').querySelectorAll('.ava-preset').forEach(function(b){
+          b.classList.toggle('on', myAvatar === 'p:' + b.dataset.preset);
+        });
+      }
+      function applyProfile(mUid, ref){
+        if (ref) avatarMap[mUid] = ref; else delete avatarMap[mUid];
+        if (mUid === uid) {
+          myAvatar = ref || null; pendingAvatarImg = '';
+          lsSet('samoye-chat-avatar', myAvatar || '');
+        }
+        refreshAvatars(mUid);
+      }
+      function sendAvatar(payload){
+        if (!connected) { showToast('先进入聊天室再设置头像'); return false; }
+        ws.send(JSON.stringify(Object.assign({ t: 'avatar_set' }, payload)));
+        return true;
+      }
+      function openAvatarSheet(){
+        if (!nick || nickRejected) { showToast('先起个昵称进厅，再设置头像'); return; }
+        paintMyAva();
+        $id('chat-avatar-sheet').classList.add('show');
+      }
+      function closeAvatarSheet(){ $id('chat-avatar-sheet').classList.remove('show'); }
+      (function buildAvatarSheet(){
+        var grid = $id('ava-preset-grid');
+        Object.keys(AVA_PRESETS).forEach(function(id){
+          var b = document.createElement('button');
+          b.className = 'ava-preset'; b.type = 'button'; b.dataset.preset = id; b.title = '使用这个头像';
+          b.style.background = AVA_PRESETS[id][1];
+          b.innerHTML = '<span class="ava-emoji">' + AVA_PRESETS[id][0] + '</span>';
+          b.addEventListener('click', function(){
+            if (!sendAvatar({ preset: id })) return;
+            pendingAvatarImg = ''; applyProfile(uid, 'p:' + id);
+            showToast('头像已更新');
+          });
+          grid.appendChild(b);
+        });
+        $id('chat-avatar-btn').addEventListener('click', openAvatarSheet);
+        $id('ava-sheet-close').addEventListener('click', closeAvatarSheet);
+        $id('chat-avatar-sheet').addEventListener('click', function(ev){
+          if (ev.target === this) closeAvatarSheet();
+        });
+        $id('ava-reset-btn').addEventListener('click', function(){
+          if (!sendAvatar({ preset: null })) return;
+          pendingAvatarImg = ''; applyProfile(uid, null);
+          showToast('已恢复默认头像');
+        });
+        $id('ava-file').addEventListener('change', function(){
+          var f = this.files && this.files[0]; this.value = '';
+          if (!f) return;
+          if (!/^image\//.test(f.type || '')) { showToast('请选择图片文件'); return; }
+          var url = URL.createObjectURL(f);
+          var img = new Image();
+          img.onload = function(){
+            URL.revokeObjectURL(url);
+            // Center-crop square, shrink until under server cap (~22KB).
+            var tries = [[128,.82],[128,.68],[112,.62],[96,.58],[80,.55]];
+            var dataUrl = '';
+            for (var i = 0; i < tries.length; i++) {
+              var size = tries[i][0];
+              var cv = document.createElement('canvas'); cv.width = size; cv.height = size;
+              var cx = cv.getContext('2d');
+              var side = Math.min(img.naturalWidth, img.naturalHeight);
+              cx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+              dataUrl = cv.toDataURL('image/jpeg', tries[i][1]);
+              if (dataUrl.length < 30000) break;
+            }
+            if (!dataUrl || dataUrl.length >= 32000) { showToast('图片太大了，换一张试试'); return; }
+            if (!sendAvatar({ img: dataUrl })) return;
+            pendingAvatarImg = dataUrl;
+            paintMyAva(); refreshAvatars(uid);
+            showToast('头像上传中…');
+          };
+          img.onerror = function(){ URL.revokeObjectURL(url); showToast('这张图片读不了，换一张试试'); };
+          img.src = url;
+        });
+      })();
       function paintMembers(){
         membersEl.textContent = '';
         if (!members.length) { membersEl.textContent = '暂无成员'; return; }
         members.forEach(function(m){
-          var dot = document.createElement('span'); dot.className = 'm-dot'; dot.style.background = m.color || '#86a878';
-          membersEl.appendChild(dot);
-          membersEl.appendChild(document.createTextNode(m.nick + (m.uid === uid ? '（我）' : '')));
-          if (m.owner) { var b = document.createElement('span'); b.className = 'chat-owner-badge'; b.textContent = '站长'; membersEl.appendChild(b); }
+          if (m.avatar) avatarMap[m.uid] = m.avatar; else if (m.uid !== uid) delete avatarMap[m.uid];
+          var wrap = document.createElement('span'); wrap.className = 'm-member' + (m.uid === uid ? ' me' : '');
+          var av = document.createElement('span'); av.className = 'm-ava';
+          paintAvatarEl(av, m.uid, m.nick, m.color);
+          wrap.appendChild(av);
+          wrap.appendChild(document.createTextNode(m.nick + (m.uid === uid ? '（我）' : '')));
+          if (m.owner) { var b = document.createElement('span'); b.className = 'chat-owner-badge'; b.textContent = '站长'; wrap.appendChild(b); }
+          if (m.uid === uid) { wrap.title = '点击设置头像'; wrap.addEventListener('click', openAvatarSheet); }
+          membersEl.appendChild(wrap);
         });
       }
       function nearBottom(){ return listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 140; }
@@ -5481,10 +5619,12 @@
         row.className = 'chat-msg' + (m.uid === uid ? ' mine' : '');
         if (m.seq) row.dataset.seq = m.seq;
         row.dataset.uid = m.uid || ''; row.dataset.nick = m.nick || '';
+        if (m.avatar) avatarMap[m.uid] = m.avatar;
         var ava = document.createElement('div'); ava.className = 'chat-ava';
-        ava.style.background = m.color || '#86a878';
-        ava.textContent = (m.nick || '?').slice(0, 1);
-        ava.title = m.nick || '';
+        ava.dataset.uid = m.uid || ''; ava.dataset.nick = m.nick || ''; ava.dataset.color = m.color || '#86a878';
+        paintAvatarEl(ava, m.uid, m.nick, m.color);
+        ava.title = m.uid === uid ? '点击设置头像' : (m.nick || '');
+        if (m.uid === uid) ava.addEventListener('click', function(ev){ ev.stopPropagation(); openAvatarSheet(); });
         var body = document.createElement('div'); body.className = 'chat-body';
         var meta = document.createElement('div'); meta.className = 'chat-meta';
         var n = document.createElement('span'); n.textContent = m.nick || '';
@@ -5509,7 +5649,9 @@
           if (m.replyTo.deleted) {
             q.textContent = '引用内容已删除';
           } else {
-            var qn = document.createElement('span'); qn.className = 'cq-nick'; qn.textContent = '回复 ' + (m.replyTo.nick || '');
+            var qn = document.createElement('span'); qn.className = 'cq-nick';
+            if (m.replyTo.uid) { var qa = document.createElement('span'); qa.className = 'cq-ava'; paintAvatarEl(qa, m.replyTo.uid, m.replyTo.nick, '#86a878'); qn.appendChild(qa); }
+            qn.appendChild(document.createTextNode('回复 ' + (m.replyTo.nick || '')));
             var qt = document.createElement('span'); qt.className = 'cq-text'; qt.textContent = m.replyTo.excerpt || '';
             q.appendChild(qn); q.appendChild(qt);
             q.title = '点击定位原消息';
@@ -5647,6 +5789,7 @@
             var m; try { m = JSON.parse(ev.data); } catch(e){ return; }
             if (m.t === 'welcome') {
               myNick = m.nick; members = m.members || []; myOwner = !!m.owner;
+              applyProfile(uid, m.avatar || null);
               listEl.textContent = ''; seenSeq = new Set();
               (m.history || []).forEach(renderMsg);
               sysLine('欢迎来到萨摩耶聊天室，文明聊天，点歌请发卡片');
@@ -5665,6 +5808,7 @@
             else if (m.t === 'sync_pong') { onSyncPong(m); }
             else if (m.t === 'msg') { renderMsg(m); }
             else if (m.t === 'presence') { members = m.members || []; paintOnline(); paintMembers(); }
+            else if (m.t === 'profile') { var wasPending = m.uid === uid && !!pendingAvatarImg; applyProfile(m.uid, m.avatar || null); if (wasPending) showToast('头像已更新'); }
             else if (m.t === 'reject') { showToast(m.text || '发送失败'); }
             else if (m.t === 'delete') {
               var el = listEl.querySelector('[data-seq="' + m.seq + '"]'); if (el) el.remove();
@@ -5725,7 +5869,7 @@
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
         else { nickbarEl.classList.remove('show'); footEl.classList.add('show'); connect(); }
-        paintSongBtn();
+        paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
       function closePanel(){ panelOpen = false; overlay.classList.remove('open'); }
@@ -7915,6 +8059,56 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 .cc-queue{ flex:none; width:34px; height:34px; border-radius:50%; border:1px solid rgba(196,214,182,.25);
   background:rgba(52,64,45,.5); cursor:pointer; font-size:15px; display:flex; align-items:center; justify-content:center; }
 @media (max-width:640px){ #sync-owner-ctl button{ padding:5px 7px; } #sync-follow-btn{ padding:7px 10px; } }
+
+/* Avatars: preset/upload, settings sheet (2026-12-11, canary) */
+.chat-ava{ overflow:hidden; }
+.chat-ava img,.m-ava img,#chat-my-ava img,#ava-preview img,.cq-ava img{ width:100%; height:100%; object-fit:cover; display:block; }
+.ava-emoji{ line-height:1; }
+.chat-ava .ava-emoji{ font-size:19px; }
+#chat-avatar-btn{ appearance:none; flex:none; width:40px; height:40px; padding:0; border:none; border-radius:50%;
+  background:var(--sw-well,rgba(52,64,45,.45)); cursor:pointer; -webkit-tap-highlight-color:transparent; }
+#chat-avatar-btn:active{ transform:scale(.94); }
+#chat-my-ava{ display:flex; width:40px; height:40px; border-radius:50%; overflow:hidden; align-items:center; justify-content:center;
+  font-size:16px; font-weight:700; color:#141a11; background:#86a878; }
+#chat-my-ava .ava-emoji{ font-size:22px; }
+.m-member{ display:inline-flex; align-items:center; gap:5px; margin:0 10px 0 0; vertical-align:middle; }
+.m-member.me{ cursor:pointer; }
+.m-ava{ display:inline-flex; width:22px; height:22px; border-radius:50%; overflow:hidden; align-items:center; justify-content:center;
+  font-size:11px; font-weight:700; color:#141a11; flex:none; }
+.m-ava .ava-emoji{ font-size:13px; }
+.cq-ava{ display:inline-flex; width:16px; height:16px; border-radius:50%; overflow:hidden; align-items:center; justify-content:center;
+  font-size:9px; font-weight:700; color:#141a11; vertical-align:-3px; margin-right:4px; }
+.cq-ava .ava-emoji{ font-size:10px; }
+#chat-avatar-sheet{ display:none; position:absolute; inset:0; z-index:5; background:rgba(20,24,16,.45);
+  align-items:flex-end; justify-content:center; }
+#chat-avatar-sheet.show{ display:flex; }
+.ava-sheet-card{ width:100%; max-height:88%; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  background:var(--sw-paper,#1a2016); color:var(--sw-text,#edf2e6);
+  border-radius:20px 20px 0 0; padding:16px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -12px 40px rgba(0,0,0,.35); }
+.ava-sheet-head{ display:flex; align-items:center; justify-content:space-between; font-size:16px; font-weight:700; color:var(--sw-ink,#edf2e6); }
+#ava-sheet-close{ appearance:none; border:none; width:36px; height:36px; border-radius:50%;
+  background:var(--sw-well,rgba(52,64,45,.45)); color:var(--sw-text,#e6edda); font-size:20px; line-height:1; cursor:pointer; }
+.ava-preview-row{ display:flex; align-items:center; gap:14px; margin:16px 0 6px; }
+#ava-preview{ display:flex; width:64px; height:64px; border-radius:50%; overflow:hidden; align-items:center; justify-content:center;
+  font-size:26px; font-weight:700; color:#141a11; background:#86a878; flex:none; }
+#ava-preview .ava-emoji{ font-size:36px; }
+#ava-preview-nick{ font-size:16px; font-weight:700; color:var(--sw-ink,#edf2e6); }
+.ava-hint{ font-size:12.5px; color:var(--sw-secondary,#a9b89a); margin-top:3px; line-height:1.5; }
+.ava-label{ font-size:12.5px; font-weight:700; color:var(--sw-secondary,#a9b89a); margin:14px 0 8px; letter-spacing:.05em; }
+#ava-preset-grid{ display:grid; grid-template-columns:repeat(8,1fr); gap:9px; }
+.ava-preset{ appearance:none; border:none; aspect-ratio:1; border-radius:50%; cursor:pointer; padding:0;
+  display:flex; align-items:center; justify-content:center; -webkit-tap-highlight-color:transparent; }
+.ava-preset .ava-emoji{ font-size:clamp(18px,5.4vw,24px); }
+.ava-preset:active{ transform:scale(.92); }
+.ava-preset.on{ box-shadow:0 0 0 2px var(--sw-paper,#1a2016),0 0 0 4.5px var(--sw-primary,#6E8A2A); }
+#ava-upload-btn{ display:block; text-align:center; margin-top:16px; padding:13px; border-radius:999px; cursor:pointer;
+  background:var(--sw-ink,#74956a); color:var(--sw-paper,#fff); font-size:15px; font-weight:700; }
+#ava-upload-btn:active{ transform:scale(.98); }
+#ava-reset-btn{ display:block; width:100%; margin-top:10px; padding:12px; border-radius:999px; cursor:pointer; appearance:none;
+  border:none; background:var(--sw-well,rgba(52,64,45,.45)); color:var(--sw-text,#e6edda); font:inherit; font-size:14px; font-weight:600; }
+#ava-reset-btn:active{ transform:scale(.98); }
+.ava-sheet-card .ava-hint:last-child{ text-align:center; margin-top:12px; }
 
 </style>
 <style id="sage-wire-theme">

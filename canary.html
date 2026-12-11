@@ -3359,6 +3359,36 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
   .cover-wrapper{width:184px;height:184px}
 }
 </style>
+<style id="ui-align-fix">
+/* NodeSeek 反馈 ui错位有点多 (2026-12-12 canary): 三端审计修复 */
+@media (max-width:640px){
+  header{padding:10px 12px !important;gap:8px !important}
+  .logo-area{gap:9px !important;min-width:0}
+  .pikachu-box{width:44px !important;height:44px !important}
+  .title-text h1{font-size:16px !important;white-space:nowrap;overflow:visible;text-overflow:clip}
+  .title-text p{font-size:11px !important}
+  .header-controls{gap:6px !important}
+  .lang-btn{padding:4px 9px !important;font-size:12.5px !important}
+  #chat-entry-pill{padding:7px 10px !important;font-size:12.5px !important;min-height:36px}
+}
+/* 来源 chip: 内容左对齐, 未选态边框/复选框可见 */
+.source-chip{justify-content:flex-start !important;padding-left:16px !important}
+.source-chip:not(:has(input:checked)){border:1px solid var(--sw-hairline,#DDDED2) !important;opacity:.72}
+.source-chip input:not(:checked){border:1.5px solid #B9BCA9 !important;background:transparent !important}
+/* 歌词空状态孤字换行 */
+.lyrics-empty,#lyrics-empty{max-width:300px;margin-left:auto;margin-right:auto;text-wrap:balance;line-height:1.7}
+/* 歌词行三端统一居中 (手机原左对齐与播放器居中布局错位) */
+@media (max-width:1080px){.lyrics-line{text-align:center}}
+/* 播放列表副行: 歌手与来源留间距 */
+#playlist-list .track-meta-sub>span:last-child{margin-left:2px}
+/* 推荐页: 平板/桌面内容居中填满, 不再左偏留大片空白 */
+@media (min-width:641px) and (max-width:860px){.reco-grid{grid-template-columns:repeat(3,1fr) !important}.reco-group[data-section="daily"] .reco-grid{grid-template-columns:repeat(2,1fr) !important}}
+@media (min-width:861px){
+  .reco-page-inner{max-width:880px !important}
+  .reco-grid{grid-template-columns:repeat(4,1fr) !important}
+  .reco-group[data-section="daily"] .reco-grid{grid-template-columns:repeat(2,minmax(0,410px)) !important}
+}
+</style>
 <style id="boot-veil">html{background:#fff}@media (prefers-color-scheme:dark){html{background:#141611}}body{opacity:0}body.boot-ready{opacity:1;transition:opacity .18s ease}</style>
 <script>(function(){var done=false;function show(){if(done)return;done=true;if(document.body)document.body.classList.add('boot-ready');}document.addEventListener('DOMContentLoaded',function(){requestAnimationFrame(show);});setTimeout(show,2500);})();</script>
 </head>

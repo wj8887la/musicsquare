@@ -8308,6 +8308,82 @@ footer{ color:var(--sw-secondary) !important; }
   .cover-disc,#cover-img{ animation:none !important; }
   *{ scroll-behavior:auto !important; }
 }
+
+/* ===== FULLSCREEN LYRICS + OVERLAY FIX (Abe real-device): theme recolored
+   .lyrics-full bg to paper but never dyed .lf-line/share pill -> dark-era
+   pale lavender + pale gold on white. Also Abe: gold lyric band discordant
+   -> current line = ink 600 + lavender bullet + pale olive wash (chip-tint),
+   inline + fullscreen consistent, both modes. Gold kept only as tiny
+   announce dot accent. ===== */
+.lyrics-full{ backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+.lf-head{ border-bottom:1px solid var(--sw-hairline) !important; }
+.lf-grab span{ background:var(--sw-tertiary) !important; }
+.lf-line{
+  font-family:"Songti SC","STSong","Noto Serif SC",Georgia,serif !important;
+  color:var(--sw-lyric-dim) !important; letter-spacing:0 !important;
+  text-shadow:none !important;
+}
+.lf-line.active,.lyrics-line.active{
+  color:var(--sw-ink) !important; -webkit-text-fill-color:var(--sw-ink) !important;
+  font-weight:600 !important; opacity:1 !important;
+  background:var(--sw-chip) !important; background-image:none !important;
+  -webkit-background-clip:initial !important; background-clip:initial !important;
+  text-shadow:none !important; transform:none !important;
+  width:fit-content; max-width:92%; margin-left:auto; margin-right:auto;
+  padding:6px 18px 6px 26px; box-sizing:border-box;
+  border-radius:14px; position:relative;
+}
+.lf-line.active{ font-size:23px !important; }
+@media (max-width:560px){ .lf-line.active{ font-size:21px !important; } }
+.lf-line.active::before{
+  content:''; position:absolute; left:12px; top:50%; width:7px; height:7px;
+  border-radius:50%; background:var(--sw-bullet); transform:translateY(-50%);
+}
+.lyrics-line.active{ padding:2px 14px 2px 22px; border-radius:10px; }
+.lyrics-line.active::before{ left:9px; }
+/* share pill: pale gold #ffd76a on white -> chip-tint + entity ink */
+.lyrics-share-btn{
+  background:var(--sw-chip) !important; color:var(--sw-entity) !important;
+  border:1px solid var(--sw-hairline) !important; box-shadow:none !important;
+  min-height:40px;
+}
+@media (hover:hover){ .lyrics-share-btn:hover{ background:var(--sw-well) !important; color:var(--sw-ink) !important; } }
+/* share modal/card overlay sweep (same dark-era leak class) */
+.share-menu{ background:none !important; border:none !important; box-shadow:none !important; padding:0 !important; }
+.share-song-row{ background:var(--sw-well) !important; border:1px solid var(--sw-hairline) !important; border-radius:14px !important; }
+.share-song-row img{ background:var(--sw-chip) !important; border-radius:8px !important; }
+.share-song-title{ color:var(--sw-ink) !important; }
+.share-song-artist{ color:var(--sw-secondary) !important; }
+.share-line{
+  background:var(--sw-well) !important; border:1px solid var(--sw-hairline) !important;
+  color:var(--sw-text) !important; min-height:44px;
+}
+.share-line .ck{ color:var(--sw-entity) !important; }
+.share-line.picked{
+  background:var(--sw-chip) !important; border-color:var(--sw-primary) !important;
+  color:var(--sw-ink) !important; font-weight:600;
+}
+/* MV overlay: navy glass box -> paper sheet, black frame stays cinema */
+.mv-overlay{ background:rgba(34,34,34,.55) !important; }
+.mv-box{
+  background:var(--sw-paper) !important; color:var(--sw-text) !important;
+  border:1px solid var(--sw-hairline) !important; box-shadow:var(--sw-modal-shadow) !important;
+}
+.mv-title{ color:var(--sw-ink) !important; }
+.mv-sub{ color:var(--sw-secondary) !important; }
+.mv-x,.mv-act{
+  background:var(--sw-well) !important; color:var(--sw-text) !important;
+  border:none !important; box-shadow:none !important;
+}
+.mv-x{ min-width:40px; min-height:40px; }
+.mv-act{ min-height:40px; }
+/* modal chrome: gold-glow icon + #aaa close -> sage */
+.modal-title-icon{ background:var(--sw-chip) !important; box-shadow:none !important; border:none !important; }
+.modal-close-btn{ color:var(--sw-secondary) !important; min-width:40px; min-height:40px; }
+@media (hover:hover){ .modal-close-btn:hover{ color:var(--sw-ink) !important; } }
+/* announce bar gold wash -> sage chip wash; gold survives only in the dot */
+#chat-announce{ background:var(--sw-chip) !important; }
+.chat-msg.chat-flash .chat-bubble,.chat-msg.chat-flash .chat-card{ outline:2px solid var(--sw-primary) !important; }
 </style>
 </body>
 </html>

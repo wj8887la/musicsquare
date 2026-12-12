@@ -6694,7 +6694,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
        Worker + Hall DO. CHAT_BASE is the only hostname knob — move it to an
        isolated domain before public launch. Listen-together removed 2026-12-11 (compatibility). */
     (function(){
-      var CHAT_BASE = 'https://chat.samoye.bond';
+      var CHAT_BASE = 'https://chat.wj8887la.dpdns.org';
       try { CHAT_BASE = localStorage.getItem('samoye-chat-base') || CHAT_BASE; } catch(e){}
       var LS_UID='samoye-chat-uid', LS_NICK='samoye-chat-nick', LS_TOKEN='samoye-chat-token';
       function lsGet(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
@@ -9101,7 +9101,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
   var el=document.getElementById('site-presence');
   var txt=document.getElementById('site-presence-text');
   if(!el||!txt) return;
-  var base='https://chat.samoye.bond';
+  var base='https://chat.wj8887la.dpdns.org';
   try{ base=localStorage.getItem('samoye-chat-base')||base; }catch(e){}
   // Stable per-device uid: prefer chat uid so heartbeat and chat WS dedupe
   // to one person; persist presence uid so refresh doesn't recount.

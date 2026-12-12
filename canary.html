@@ -2314,6 +2314,7 @@ button,.track-item,.search-mini-item,.source-chip,.playlist-tab{ touch-action:ma
 @keyframes chat-unread-pulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.14); } }
 @media (prefers-reduced-motion:reduce){ #chat-entry-pill.has-unread .chat-unread{ animation:none; } }
 #chat-overlay{ position:fixed; inset:0; z-index:1300; display:none; }
+html.chat-scroll-lock,body.chat-scroll-lock{ overflow:hidden !important; position:fixed !important; inset:0 !important; width:100% !important; } /* chat-scroll-lock */
 #chat-overlay.open{ display:block; }
 #chat-backdrop{ position:absolute; inset:0; background:rgba(5,8,5,.55); }
 #chat-panel{ position:absolute; top:0; right:0; bottom:0; width:min(420px,100vw); display:flex; flex-direction:column;
@@ -5363,7 +5364,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
         const pl=state.playlists.find(p=>p.id===state.playContext.playlistId);
         return pl?pl.tracks:[];
       }
-      if(tp==='reco')return state.recoTracks||[];
+      if(tp==='reco')return (state.recoTracks&&state.recoTracks.length)?state.recoTracks:(state.currentTrack?[state.currentTrack]:[]); /* reco-restore-fix */
       return getInterleavedSearchList();
     }
 
@@ -5377,7 +5378,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
         list=pl?pl.tracks:[];
       }
       if(!list.length){
-        if(type!=='results')showToast(t('toastPlaylistEmpty'));
+        if(type!=='results'&&!state.currentTrack)showToast(t('toastPlaylistEmpty')); /* no empty toast while a track is playing */
         return;
       }
       if(index<0)index=list.length-1;
@@ -7369,7 +7370,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
         window.visualViewport.addEventListener('scroll', fitViewport);
       }
       function openPanel(){
-        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open'); fitViewport();
+        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open'); document.documentElement.classList.add('chat-scroll-lock'); document.body.classList.add('chat-scroll-lock'); fitViewport();
         markRead();
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
@@ -7377,7 +7378,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
         paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); overlay.style.height=''; overlay.style.top=''; overlay.style.bottom=''; markRead(); }
+      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); document.documentElement.classList.remove('chat-scroll-lock'); document.body.classList.remove('chat-scroll-lock'); overlay.style.height=''; overlay.style.top=''; overlay.style.bottom=''; markRead(); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);

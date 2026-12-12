@@ -5371,6 +5371,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
       let list;
       if(type==='results') list=getInterleavedSearchList();
       else if(type==='favorites') list=state.favorites;
+      else if(type==='reco') list=state.recoTracks||[]; /* reco-playlist-fix: next/prev/auto-advance from reco */
       else{
         const pl=state.playlists.find(p=>p.id===plId);
         list=pl?pl.tracks:[];

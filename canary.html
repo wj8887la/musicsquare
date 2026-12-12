@@ -7356,8 +7356,19 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
       }
       setInterval(function(){ paintSongBtn(); syncChatCards(); }, 1000); paintSongBtn();
 
+      function fitViewport(){ /* chat-keyboard-fit: iOS keyboard overlays fixed panel, track visualViewport */
+        var vv = window.visualViewport;
+        if (!vv || !panelOpen) { overlay.style.height = ''; overlay.style.top = ''; return; }
+        overlay.style.height = vv.height + 'px';
+        overlay.style.top = vv.offsetTop + 'px';
+        overlay.style.bottom = 'auto';
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', function(){ fitViewport(); if (panelOpen) setTimeout(scrollBottom, 30); });
+        window.visualViewport.addEventListener('scroll', fitViewport);
+      }
       function openPanel(){
-        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open');
+        panelOpen = true; window.__samoyeChatOpen = true; overlay.classList.add('open'); fitViewport();
         markRead();
         if (announceExpanded) markAnnSeen(); else paintAnnDot();
         if (!nick || nickRejected) { nickbarEl.classList.add('show'); footEl.classList.remove('show'); if (nick) $id('chat-nick-input').value = nick; }
@@ -7365,7 +7376,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
         paintSongBtn(); paintMyAva();
         setTimeout(scrollBottom, 60);
       }
-      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); markRead(); }
+      function closePanel(){ panelOpen = false; window.__samoyeChatOpen = false; overlay.classList.remove('open'); overlay.style.height=''; overlay.style.top=''; overlay.style.bottom=''; markRead(); }
       pill.addEventListener('click', openPanel);
       $id('chat-close-btn').addEventListener('click', closePanel);
       $id('chat-backdrop').addEventListener('click', closePanel);

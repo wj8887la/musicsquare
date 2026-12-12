@@ -4693,6 +4693,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
 
         state.searchResults=[];
         state.trackMap.clear();
+        rebuildLibraryTrackMap(); /* share-from-library fix: search reset must not orphan favorites */
         state.noMoreResults=false;
       }
 
@@ -7635,7 +7636,14 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
           b.title = '发到聊天室'; b.innerHTML = CHAT_ICON;
           b.addEventListener('click', function(ev){
             ev.stopPropagation();
-            var track = (state.trackMap && state.trackMap.get) ? state.trackMap.get(playBtn.dataset.uid) : null;
+            var uid = playBtn.dataset.uid;
+            var track = (state.trackMap && state.trackMap.get) ? state.trackMap.get(uid) : null;
+            if (!track) { /* share-from-library fix: favorites/playlist rows are not in trackMap */
+              var pools = [state.favorites || []].concat((state.playlists || []).map(function(pl){ return pl.tracks || []; }));
+              for (var i = 0; i < pools.length && !track; i++) track = pools[i].find(function(t){ return t && t.uid === uid; }) || null;
+              if (!track && state.currentTrack && state.currentTrack.uid === uid) track = state.currentTrack;
+              if (track && state.trackMap && state.trackMap.set) state.trackMap.set(uid, track);
+            }
             if (!track) { showToast('这首歌信息不完整'); return; }
             sendCard(track);
           });

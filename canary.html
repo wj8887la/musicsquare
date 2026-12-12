@@ -9114,7 +9114,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
       .then(function(r){ if(!r.ok) throw 0; return r.json(); });
   }
   function beat(){
-    // Abe 口径: 页面开着就算在线, 后台/锁屏也继续心跳 (15s beat, 150s 窗口)
+    // Abe 口径: 页面开着就算在线, 后台/锁屏也继续心跳 (60s beat, 150s 窗口)
     var cur=readUid();
     if(cur!==uid){ post({uid:uid,sid:sid,leave:true}).catch(function(){}); uid=cur; }
     post({uid:uid,sid:sid})
@@ -9134,7 +9134,7 @@ img.reco-cover{opacity:0;transition:opacity .35s ease}
   window.addEventListener('pageshow',beat);
   window.addEventListener('pagehide',leave);
   beat();
-  setInterval(beat,15000);
+  setInterval(beat,60000); /* presence-beat-60s: quota fix 2026-12-12 */
 })();
 </script>
 <!-- reco-playlists v9 samoye-own mixed 4-source sections cache samoye-reco-v5 -->
